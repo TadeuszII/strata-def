@@ -6,6 +6,7 @@ dependencies = [
     "strata-def-contracts",
     "strata-def-core",
     "strata-def-layer-template",
+    "strata-def-layer-url-lexical",
 ]
 
 [tool.uv]
@@ -16,15 +17,18 @@ members = [
     "packages/contracts",
     "packages/core",
     "layers/_template",
+    "layers/url_lexical",
 ]
 
 [tool.uv.sources]
 strata-def-contracts = { workspace = true }
 strata-def-core = { workspace = true }
 strata-def-layer-template = { workspace = true }
+strata-def-layer-url-lexical = { workspace = true }
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.1",
     "pytest>=9.0",
     "ruff>=0.15",
 ]
@@ -44,3 +48,55 @@ ignore = ["E265", "E266"]
 [tool.pytest.ini_options]
 testpaths = ["packages", "layers"]
 addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
+
+# Layer independence checked automatically by `uv run lint-imports`.
+[tool.importlinter]
+root_packages = [
+    "strata_def_contracts",
+    "strata_def_core",
+    "layer_template",
+    "url_lexical",
+]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers do not import each other"
+type = "independence"
+modules = [
+    "layer_template",
+    "url_lexical",
+]
+
+# Layers reach strata_def_features only through core; a direct import in a layer is forbidden.
+[[tool.importlinter.contracts]]
+name = "Layers do not decompose URLs themselves"
+type = "forbidden"
+source_modules = [
+    "layer_template",
+    "url_lexical",
+]
+forbidden_modules = [
+    "strata_def_features",
+    "tldextract",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Contracts depend on nothing else in the system"
+type = "forbidden"
+source_modules = ["strata_def_contracts"]
+forbidden_modules = [
+    "strata_def_core",
+    "strata_def_features",
+    "layer_template",
+    "url_lexical",
+]
+
+[[tool.importlinter.contracts]]
+name = "Core does not import layers"
+type = "forbidden"
+source_modules = ["strata_def_core"]
+forbidden_modules = [
+    "layer_template",
+    "url_lexical",
+]

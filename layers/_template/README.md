@@ -11,4 +11,7 @@ Jak utworzyć nową warstwę z szablonu:
 6. W `pyproject.toml` w korzeniu repo dopisz `layers/<layer_id>` do `members`
    w `[tool.uv.workspace]`, a nazwę dystrybucji do `dependencies` i `[tool.uv.sources]`
    (`{ workspace = true }`), tak jak `strata-def-layer-template`.
-7. Uruchom `uv sync` i `uv run pytest`.
+7. W `[tool.importlinter]` w `pyproject.toml` w korzeniu repo dopisz `<layer_id>` do
+   `root_packages` oraz do modułów kontraktu 1 („Layers do not import each other”, `modules`)
+   i kontraktu 2 („Layers do not decompose URLs themselves”, `source_modules`).
+8. Uruchom `uv sync`, `uv run pytest` i `uv run lint-imports`.

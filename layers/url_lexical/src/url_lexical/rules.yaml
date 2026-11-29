@@ -1,0 +1,82 @@
+# Points and thresholds of the lexical rules; starting values come from the earlier system.
+# Each key is the name of a rule (the reason code without the "url_lexical." prefix).
+
+suspicious_tld:
+  points: 15
+  tlds: [xyz, tk, ml, ga, cf, gq, top, click, link, download, win, loan, icu, pw]
+
+nonstandard_port:
+  points: 30
+  standard_ports: [80, 443]
+
+long_url:
+  points: 10
+  # The rule fires when the full URL is longer than this many characters.
+  max_length: 100
+
+many_subdomains:
+  points: 15
+  # The rule fires when the subdomain has more labels than this.
+  max_labels: 3
+
+userinfo:
+  points: 20
+
+backslash:
+  points: 20
+
+multiple_slashes:
+  points: 10
+
+hyphen:
+  points: 10
+
+keyword:
+  # Points for every keyword found.
+  points: 15
+  words:
+    - account
+    - banking
+    - billing
+    - confirm
+    - credential
+    - login
+    - password
+    - payment
+    - reset
+    - secure
+    - support
+    - update
+    - verify
+    - wallet
+
+high_entropy:
+  points: 20
+  # Shannon entropy (bits per character) the name must exceed.
+  min_entropy: 3.7
+  # A name at least this long counts as random-looking even without digits or hyphens.
+  min_length: 20
+
+ip_host:
+  points: 25
+
+ip_obfuscated:
+  points: 15
+
+shortener:
+  points: 20
+
+platform:
+  points: 10
+
+platform_support_path:
+  points: 10
+  segments: [help, contact, support]
+
+long_numeric_token:
+  points: 10
+  # A path segment of at least this many digits fires the rule.
+  min_digits: 10
+
+idn:
+  points: 25

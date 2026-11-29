@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "path_platforms": [
+    {"host": "sites.google.com", "path_prefixes": ["/view/", "/site/"]}
+  ],
+  "subdomain_platforms": ["weebly.com"]
+}

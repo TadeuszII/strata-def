@@ -1,0 +1,29 @@
+id: url_lexical
+name: Reguły leksykalne URL
+latin: Stratum litterarum
+part: I
+role: assessor
+version: 1.0.0
+needs: []
+description: >
+  Scores the URL text alone with lexical rules: suspicious TLD, port, length, subdomains,
+  userinfo and backslash tricks, hyphens, keywords, random-looking names, IP hosts,
+  shorteners, free hosting platforms, numeric tokens and IDN hosts.
+reason_codes:
+  - url_lexical.suspicious_tld
+  - url_lexical.nonstandard_port
+  - url_lexical.long_url
+  - url_lexical.many_subdomains
+  - url_lexical.userinfo
+  - url_lexical.backslash
+  - url_lexical.multiple_slashes
+  - url_lexical.hyphen
+  - url_lexical.keyword
+  - url_lexical.high_entropy
+  - url_lexical.ip_host
+  - url_lexical.ip_obfuscated
+  - url_lexical.shortener
+  - url_lexical.platform
+  - url_lexical.platform_support_path
+  - url_lexical.long_numeric_token
+  - url_lexical.idn
