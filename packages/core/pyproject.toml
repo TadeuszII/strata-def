@@ -1,0 +1,19 @@
+[project]
+name = "strata-def-core"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "strata-def-contracts",
+    "strata-def-features",
+]
+
+[tool.uv.sources]
+strata-def-contracts = { workspace = true }
+strata-def-features = { git = "https://github.com/TadeuszII/strata-def-ml-tum", tag = "features-v0.1.0" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/strata_def_core"]

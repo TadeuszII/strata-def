@@ -1,0 +1,49 @@
+# Python environments and caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Models
+models/*
+!models/.gitkeep
+*.pkl
+*.pickle
+*.joblib
+*.onnx
+*.skops
+
+# Data and results that may contain phishing pages and addresses
+data/
+snapshots/
+evidence/
+mlruns/
+evaluation/results/
+evaluation/output/
+*.html.gz
+*.warc
+*.warc.gz
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Browser extension
+extension/node_modules/
+extension/dist/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
