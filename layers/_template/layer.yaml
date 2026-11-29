@@ -1,0 +1,12 @@
+id: layer_template
+name: Szablon warstwy
+latin: Stratum exemplar
+part: I
+role: assessor
+version: 0.1.0
+needs: []
+description: >
+  Example layer that shows the structure every layer follows.
+  Replace with a description of what the layer checks.
+reason_codes:
+  - layer_template.example

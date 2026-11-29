@@ -5,6 +5,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "strata-def-contracts",
     "strata-def-core",
+    "strata-def-layer-template",
 ]
 
 [tool.uv]
@@ -14,11 +15,13 @@ package = false
 members = [
     "packages/contracts",
     "packages/core",
+    "layers/_template",
 ]
 
 [tool.uv.sources]
 strata-def-contracts = { workspace = true }
 strata-def-core = { workspace = true }
+strata-def-layer-template = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -39,5 +42,5 @@ ignore = ["E265", "E266"]
 "packages/contracts/src/strata_def_contracts/common.py" = ["E741"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages"]
+testpaths = ["packages", "layers"]
 addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
