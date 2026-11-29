@@ -25,10 +25,10 @@ models/*
 *.skops
 
 # Data and results that may contain phishing pages and addresses
-data/
-snapshots/
-evidence/
-mlruns/
+/data/
+/snapshots/
+/evidence/
+/mlruns/
 evaluation/results/
 evaluation/output/
 *.html.gz
