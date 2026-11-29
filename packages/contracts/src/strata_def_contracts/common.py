@@ -32,13 +32,15 @@ SEMVER_PATTERN = r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$"
 _CONTRACT_VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 
-##### Part of the system a layer belongs to: I (URL only), IIa and IIb (site and content).
+##### Part of the system a layer belongs to: I (URL only), IIa (technical details of the site)
+##### and IIb (page content).
 class Part(StrEnum):
     ## Part I: layers that assess the URL alone.
     I = "I"
-    ## Part IIa of the system, as defined in the plan.
+    ## Part IIa: technical details of the site (domain and DNS, certificate, redirects).
     IIA = "IIa"
-    ## Part IIb of the system, as defined in the plan.
+    ## Part IIb: content of the page from the Scraper snapshot (page rules, brand in content, ML,
+    ## DL).
     IIB = "IIb"
 
 
@@ -94,7 +96,8 @@ class SkipReason(StrEnum):
     DEPENDENCY_FAILED = "dependency_failed"
     ## Layer saw that deadline_at had already passed.
     DEADLINE_PASSED = "deadline_passed"
-    ## Layer does not apply to this target (e.g. no certificate for http).
+    ## Layer does not apply to this target (e.g. a PDF instead of HTML, domain checks for a page
+    ## on a shared platform, a platform wildcard certificate such as *.github.io).
     NOT_APPLICABLE = "not_applicable"
 
 
@@ -136,11 +139,11 @@ class VerdictSource(StrEnum):
 
 ##### Input mode in which the judge received layer results.
 class JudgeInputMode(StrEnum):
-    ## Judge input mode T1, as defined in the plan.
+    ## T1: raw layer scores with a description of each layer.
     T1 = "T1"
-    ## Judge input mode T2, as defined in the plan.
+    ## T2: calibrated layer scores with a description of each layer.
     T2 = "T2"
-    ## Judge input mode T3, as defined in the plan.
+    ## T3: raw layer scores with each layer's description extended by its measured accuracy.
     T3 = "T3"
 
 
