@@ -9,6 +9,7 @@ from strata_def_contracts.common import (
     JudgeInputMode,
     LayerId,
     SemVer,
+    SkipReason,
     Status,
     VerdictSource,
     VerdictValue,
@@ -26,12 +27,15 @@ class JudgeInfo(ContractModel):
     input_mode: JudgeInputMode
 
 
-##### Short view of one layer in the verdict: state, raw and calibrated score, reasons.
+##### Short view of one layer in the verdict: state, skip reason, raw and calibrated score,
+##### reasons.
 class LayerSummary(ContractModel):
     ## Id of the summarized layer.
     layer_id: LayerId
     ## Outcome of the layer.
     state: Status
+    ## Why the layer was skipped; set exactly when state is "skipped".
+    skip_reason: SkipReason | None = None
     ## Raw score 0-100; set only when state is "ok".
     score: float | None = Field(default=None, ge=0, le=100)
     ## Calibrated score 0-100; set only when state is "ok".
@@ -39,18 +43,35 @@ class LayerSummary(ContractModel):
     ## Reasons reported by the layer.
     reasons: list[Reason] = Field(default_factory=list)
 
+    #### Checks the cross-field rules of the layer summary.
+    #### Needs the validated fields of the model.
+    #### Runs each rule check in turn; the first broken rule raises ValueError.
+    #### Returns the model itself.
+    @model_validator(mode="after")
+    def _check_consistency(self) -> Self:
+        self._check_scores_match_state()
+        self._check_skip_reason_matches_state()
+        return self
+
     #### Checks that scores are present only for a successful layer.
     #### Needs state, score and score_calibrated.
     #### Rejects either score when state is not "ok".
-    #### Returns the model itself.
-    @model_validator(mode="after")
-    def _check_scores_match_state(self) -> Self:
+    #### Returns nothing.
+    def _check_scores_match_state(self) -> None:
         ## Whether any of the two scores is filled in.
         has_score = self.score is not None or self.score_calibrated is not None
         ### A score came with a state other than "ok": reject.
         if has_score and self.state != Status.OK:
             raise ValueError("score and score_calibrated must be None unless state is 'ok'")
-        return self
+
+    #### Checks that a skip reason is given exactly for a skipped layer.
+    #### Needs state and skip_reason.
+    #### Compares "state is skipped" with "skip_reason is set".
+    #### Returns nothing.
+    def _check_skip_reason_matches_state(self) -> None:
+        ### A skipped layer without a reason, or a reason without the skipped state: reject.
+        if (self.state == Status.SKIPPED) != (self.skip_reason is not None):
+            raise ValueError("skip_reason must be set exactly when state is 'skipped'")
 
 
 ##### Where the link really leads; the extension builds its own rules from these fields.
@@ -98,7 +119,8 @@ class Verdict(ContractModel):
     subscan: Subscan | None = None
     ## Final address and redirect chain, or None.
     navigation: Navigation | None = None
-    ## Ids of the layers in `layers` whose state is not "ok", in the same order.
+    ## Ids of the enabled layers in `layers` whose state is not "ok", in the same order;
+    ## layers skipped as "disabled" are not listed.
     missing_layers: list[LayerId] = Field(default_factory=list)
     ## Moment the verdict was given, with time zone.
     decided_at: AwareDatetime
@@ -119,6 +141,7 @@ class Verdict(ContractModel):
     #### verdict; "allowlist" requires judge and risk to be None and layers to be empty.
     #### Returns nothing.
     def _check_fields_match_source(self) -> None:
+        ### Branch on what the verdict is based on: layers, cache or allowlist.
         match self.source:
             ### Verdict from fresh layer results: the judge and the risk must be known.
             case VerdictSource.LAYERS:
@@ -138,17 +161,24 @@ class Verdict(ContractModel):
                         "source 'allowlist' requires judge and risk None and no layers"
                     )
 
-    #### Checks that missing_layers lists exactly the layers without an "ok" state.
+    #### Checks that missing_layers lists exactly the enabled layers without an "ok" state.
     #### Needs layers and missing_layers.
-    #### Collects the ids of layers whose state is not "ok", in layer order, and compares
-    #### them with missing_layers.
+    #### Collects, in layer order, the ids of layers whose state is not "ok", leaving out
+    #### layers disabled for this scan (state "skipped" with skip_reason "disabled"), and
+    #### compares them with missing_layers. A disabled layer is not a gap in the scan;
+    #### timeout, error and the other skip reasons are.
     #### Returns nothing.
     def _check_missing_layers(self) -> None:
-        ## Ids of the layers that gave no score, in the order of `layers`.
-        expected = [layer.layer_id for layer in self.layers if layer.state != Status.OK]
+        ## Ids of the enabled layers that gave no score, in the order of `layers`.
+        expected = [
+            layer.layer_id
+            for layer in self.layers
+            if layer.state != Status.OK
+            and not (layer.state == Status.SKIPPED and layer.skip_reason == SkipReason.DISABLED)
+        ]
         ### The declared list differs from the computed one: reject.
         if self.missing_layers != expected:
             raise ValueError(
-                f"missing_layers must be {expected} (layers whose state is not 'ok'), "
+                f"missing_layers must be {expected} (enabled layers whose state is not 'ok'), "
                 f"got {self.missing_layers}"
             )

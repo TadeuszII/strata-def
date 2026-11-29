@@ -82,6 +82,84 @@ def test_layer_summary_rejects_score_out_of_range(field: str):
         LayerSummary.model_validate({"layer_id": "url_brand", "state": "ok", field: 101.0})
 
 
+#### Checks that a skip reason without the skipped state is rejected.
+#### Needs no parameters.
+#### Validates a timed-out summary with skip_reason set and expects a ValidationError.
+#### Returns nothing.
+def test_layer_summary_rejects_skip_reason_without_skipped_state():
+    with pytest.raises(ValidationError, match="skip_reason"):
+        LayerSummary.model_validate(
+            {"layer_id": "content_dl", "state": "timeout", "skip_reason": "disabled"}
+        )
+
+
+#### Checks that the skipped state without a skip reason is rejected.
+#### Needs no parameters.
+#### Validates a skipped summary with no skip_reason and expects a ValidationError.
+#### Returns nothing.
+def test_layer_summary_rejects_skipped_state_without_skip_reason():
+    with pytest.raises(ValidationError, match="skip_reason"):
+        LayerSummary.model_validate({"layer_id": "content_dl", "state": "skipped"})
+
+
+#### Checks that a layer disabled for the scan is not counted as missing.
+#### Needs verdict_example: example dict fixture.
+#### Adds a skipped/disabled layer to the example, leaves missing_layers unchanged and
+#### validates.
+#### Returns nothing.
+def test_verdict_disabled_layer_not_in_missing_layers(verdict_example: dict[str, Any]):
+    ## Summary of a layer disabled for this scan.
+    disabled = {"layer_id": "url_blocklist", "state": "skipped", "skip_reason": "disabled"}
+
+    ## Validated verdict with the disabled layer.
+    verdict = Verdict.model_validate(
+        {**verdict_example, "layers": [*verdict_example["layers"], disabled]}
+    )
+
+    assert verdict.missing_layers == ["content_dl"]
+
+
+#### Checks that listing a disabled layer in missing_layers is rejected.
+#### Needs verdict_example: example dict fixture.
+#### Adds a skipped/disabled layer and also puts its id into missing_layers.
+#### Returns nothing.
+def test_verdict_rejects_disabled_layer_in_missing_layers(verdict_example: dict[str, Any]):
+    ## Summary of a layer disabled for this scan.
+    disabled = {"layer_id": "url_blocklist", "state": "skipped", "skip_reason": "disabled"}
+
+    with pytest.raises(ValidationError, match="missing_layers"):
+        Verdict.model_validate(
+            {
+                **verdict_example,
+                "layers": [*verdict_example["layers"], disabled],
+                "missing_layers": ["content_dl", "url_blocklist"],
+            }
+        )
+
+
+#### Checks that skipped layers other than disabled ones are counted as missing.
+#### Needs verdict_example: example dict fixture; skip_reason: a skip reason that is a
+#### real gap in the scan.
+#### Adds a skipped layer with that reason, validates with its id in missing_layers, then
+#### without it and expects a ValidationError.
+#### Returns nothing.
+@pytest.mark.parametrize("skip_reason", ["not_applicable", "dependency_failed"])
+def test_verdict_skipped_layer_in_missing_layers(verdict_example: dict[str, Any], skip_reason: str):
+    ## Verdict with the skipped layer listed as missing.
+    payload = {
+        **verdict_example,
+        "layers": [
+            *verdict_example["layers"],
+            {"layer_id": "content_brand", "state": "skipped", "skip_reason": skip_reason},
+        ],
+        "missing_layers": ["content_dl", "content_brand"],
+    }
+    assert Verdict.model_validate(payload).missing_layers == ["content_dl", "content_brand"]
+
+    with pytest.raises(ValidationError, match="missing_layers"):
+        Verdict.model_validate({**payload, "missing_layers": ["content_dl"]})
+
+
 #### Checks that a risk outside 0-100 is rejected.
 #### Needs verdict_example: example dict fixture; risk: an out-of-range risk.
 #### Replaces the risk and expects a ValidationError.

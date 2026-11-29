@@ -34,79 +34,113 @@ _CONTRACT_VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 ##### Part of the system a layer belongs to: I (URL only), IIa and IIb (site and content).
 class Part(StrEnum):
-    I = "I"  # noqa: E741
+    ## Part I: layers that assess the URL alone.
+    I = "I"
+    ## Part IIa of the system, as defined in the plan.
     IIA = "IIa"
+    ## Part IIb of the system, as defined in the plan.
     IIB = "IIb"
 
 
 ##### Role of a layer: an assessor produces a score, a collector only gathers data.
 class Role(StrEnum):
+    ## Layer that assesses the target and returns a score.
     ASSESSOR = "assessor"
+    ## Layer that only gathers data (e.g. the Scraper); its score is always None.
     COLLECTOR = "collector"
 
 
 ##### How a scan runs: live against the real site, or replay of stored artifacts.
 class Mode(StrEnum):
+    ## Scan against the real site at the time of the request.
     LIVE = "live"
+    ## Scan that re-runs layers on stored artifacts of an earlier scan.
     REPLAY = "replay"
 
 
 ##### Where the scan request came from.
 class Origin(StrEnum):
+    ## User clicked a link checked by the browser extension.
     EXTENSION_CLICK = "extension_click"
+    ## Request from the warning page shown before a site opens.
     INTERSTITIAL = "interstitial"
+    ## Address entered by hand for checking.
     MANUAL = "manual"
+    ## Request sent directly to the public API.
     API = "api"
+    ## Scan started by the collector service gathering data.
     COLLECTOR = "collector"
+    ## Scan started to replay an earlier scan.
     REPLAY = "replay"
 
 
 ##### Outcome of one layer for one scan.
 class Status(StrEnum):
+    ## Layer finished and its result is usable.
     OK = "ok"
+    ## Layer failed with an error.
     ERROR = "error"
+    ## Layer gave no result before the deadline.
     TIMEOUT = "timeout"
+    ## Layer did not run; skip_reason says why.
     SKIPPED = "skipped"
 
 
 ##### Why a layer was skipped; set only together with status "skipped".
 class SkipReason(StrEnum):
+    ## Layer is disabled for this scan.
     DISABLED = "disabled"
+    ## Data the layer needs (e.g. the snapshot) is missing.
     DEPENDENCY_FAILED = "dependency_failed"
+    ## Layer saw that deadline_at had already passed.
     DEADLINE_PASSED = "deadline_passed"
+    ## Layer does not apply to this target (e.g. no certificate for http).
     NOT_APPLICABLE = "not_applicable"
 
 
 ##### Who wrote a layer result: the layer itself or the aggregator as a substitute.
 class ResultSource(StrEnum):
+    ## Result written by the layer itself.
     LAYER = "layer"
+    ## Substitute result written by the aggregator for a layer that did not report.
     AGGREGATOR = "aggregator"
 
 
 ##### Direction in which a reason moves the risk.
 class Effect(StrEnum):
+    ## Reason raises the risk.
     RAISES = "raises"
+    ## Reason lowers the risk.
     LOWERS = "lowers"
 
 
 ##### Final decision returned to the user.
 class VerdictValue(StrEnum):
+    ## Let the user open the page.
     ALLOW = "ALLOW"
+    ## Warn the user before the page opens.
     WARN = "WARN"
+    ## Block the page.
     BLOCK = "BLOCK"
 
 
 ##### What the verdict is based on: fresh layer results, a cached verdict or the allowlist.
 class VerdictSource(StrEnum):
+    ## Verdict decided by the judge from fresh layer results.
     LAYERS = "layers"
+    ## Verdict copied from an earlier verdict for the same address.
     CACHE = "cache"
+    ## Verdict taken from the allowlist without running layers.
     ALLOWLIST = "allowlist"
 
 
 ##### Input mode in which the judge received layer results.
 class JudgeInputMode(StrEnum):
+    ## Judge input mode T1, as defined in the plan.
     T1 = "T1"
+    ## Judge input mode T2, as defined in the plan.
     T2 = "T2"
+    ## Judge input mode T3, as defined in the plan.
     T3 = "T3"
 
 
