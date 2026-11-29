@@ -5,6 +5,7 @@ requires-python = "==3.12.*"
 [manifest]
 members = [
     "strata-def",
+    "strata-def-aggregator",
     "strata-def-contracts",
     "strata-def-core",
     "strata-def-layer-template",
@@ -349,6 +350,7 @@ name = "strata-def"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "strata-def-aggregator" },
     { name = "strata-def-contracts" },
     { name = "strata-def-core" },
     { name = "strata-def-layer-template" },
@@ -364,6 +366,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "strata-def-aggregator", editable = "services/aggregator" },
     { name = "strata-def-contracts", editable = "packages/contracts" },
     { name = "strata-def-core", editable = "packages/core" },
     { name = "strata-def-layer-template", editable = "layers/_template" },
@@ -375,6 +378,23 @@ dev = [
     { name = "import-linter", specifier = ">=2.1" },
     { name = "pytest", specifier = ">=9.0" },
     { name = "ruff", specifier = ">=0.15" },
+]
+
+[[package]]
+name = "strata-def-aggregator"
+version = "0.1.0"
+source = { editable = "services/aggregator" }
+dependencies = [
+    { name = "pyyaml" },
+    { name = "strata-def-contracts" },
+    { name = "strata-def-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "strata-def-contracts", editable = "packages/contracts" },
+    { name = "strata-def-core", editable = "packages/core" },
 ]
 
 [[package]]

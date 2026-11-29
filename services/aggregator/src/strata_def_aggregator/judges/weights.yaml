@@ -1,0 +1,6 @@
+# Weights of the layers for the "weights" judge: layer_id -> weight > 0.
+# Only relative sizes matter: the judge rescales the weights of the layers that gave a score
+# so they add up to 1. A layer without an entry gets default_weight.
+default_weight: 1.0
+weights:
+  url_lexical: 1.0
