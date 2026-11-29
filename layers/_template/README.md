@@ -13,8 +13,11 @@ Jak utworzyć nową warstwę z szablonu:
    (`{ workspace = true }`), tak jak `strata-def-layer-template`.
 7. W `[tool.importlinter]` w `pyproject.toml` w korzeniu repo dopisz `<layer_id>` do
    `root_packages` oraz do modułów kontraktu 1 („Layers do not import each other”, `modules`)
-   i kontraktu 2 („Layers do not decompose URLs themselves”, `source_modules`), a także do
-   `forbidden_modules` kontraktów „Contracts depend on nothing else in the system”,
-   „Core does not import layers” i „Aggregator does not import layers” (agregator dostaje
-   warstwy jako parametr, nigdy ich nie importuje).
+   i kontraktu 2 („Layers do not decompose URLs themselves”, `source_modules`) oraz do
+   `source_modules` kontraktu „Layers do not import services” (warstwa nie importuje
+   usług), a także do `forbidden_modules` kontraktów „Contracts depend on nothing else in
+   the system”, „Core does not import layers or services” i „Aggregator does not import
+   layers” (agregator dostaje warstwy jako parametr, nigdy ich nie importuje).
+   Warstwy do działającego systemu dodaje tylko API: dopisz wpis `LayerEntry` w
+   `services/api/src/strata_def_api/app.py` (szablonu `layer_template` się tam nie dodaje).
 8. Uruchom `uv sync`, `uv run pytest` i `uv run lint-imports`.

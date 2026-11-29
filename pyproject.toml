@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "strata-def-aggregator",
+    "strata-def-api",
     "strata-def-contracts",
     "strata-def-core",
     "strata-def-layer-template",
@@ -20,10 +21,12 @@ members = [
     "layers/_template",
     "layers/url_lexical",
     "services/aggregator",
+    "services/api",
 ]
 
 [tool.uv.sources]
 strata-def-aggregator = { workspace = true }
+strata-def-api = { workspace = true }
 strata-def-contracts = { workspace = true }
 strata-def-core = { workspace = true }
 strata-def-layer-template = { workspace = true }
@@ -31,6 +34,7 @@ strata-def-layer-url-lexical = { workspace = true }
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.16.2",
     "import-linter>=2.1",
     "pytest>=9.0",
     "ruff>=0.15",
@@ -58,6 +62,7 @@ root_packages = [
     "strata_def_contracts",
     "strata_def_core",
     "strata_def_aggregator",
+    "strata_def_api",
     "layer_template",
     "url_lexical",
 ]
@@ -93,17 +98,33 @@ forbidden_modules = [
     "strata_def_core",
     "strata_def_features",
     "strata_def_aggregator",
+    "strata_def_api",
     "layer_template",
     "url_lexical",
 ]
 
 [[tool.importlinter.contracts]]
-name = "Core does not import layers"
+name = "Core does not import layers or services"
 type = "forbidden"
 source_modules = ["strata_def_core"]
 forbidden_modules = [
     "layer_template",
     "url_lexical",
+    "strata_def_aggregator",
+    "strata_def_api",
+]
+
+# A layer only assesses; it never reaches a service that runs or serves scans.
+[[tool.importlinter.contracts]]
+name = "Layers do not import services"
+type = "forbidden"
+source_modules = [
+    "layer_template",
+    "url_lexical",
+]
+forbidden_modules = [
+    "strata_def_aggregator",
+    "strata_def_api",
 ]
 
 # The orchestrator receives layers as parameters; it never imports them.
