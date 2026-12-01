@@ -114,6 +114,30 @@ def test_psl_platform_is_on_platform_without_entry(domain: str):
     assert parse_url(f"https://jan.{domain}/", platforms).on_platform
 
 
+#### Checks that a blog on wordpress.com is a platform page with its own registrable domain.
+#### Needs no parameters.
+#### Parses a blog address with the repository list.
+#### Returns nothing.
+def test_wordpress_blog_is_on_platform():
+    ## Decomposed address of a blog hosted on WordPress.
+    blog = parse_url("https://xyz.wordpress.com/", load_platforms())
+
+    assert blog.on_platform
+    assert blog.registrable_domain == "xyz.wordpress.com"
+
+
+#### Checks that the address of WordPress itself is an ordinary domain, not a platform page.
+#### Needs no parameters.
+#### Parses the platform home page with the repository list.
+#### Returns nothing.
+def test_wordpress_home_is_not_on_platform():
+    ## Decomposed address of the WordPress home page.
+    home = parse_url("https://wordpress.com/", load_platforms())
+
+    assert not home.on_platform
+    assert home.registrable_domain == "wordpress.com"
+
+
 #### Checks that the platform list is read once and kept in the cache.
 #### Needs no parameters.
 #### Calls load_platforms twice and compares identity.

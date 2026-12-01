@@ -3,5 +3,5 @@
   "path_platforms": [
     {"host": "sites.google.com", "path_prefixes": ["/view/", "/site/"]}
   ],
-  "subdomain_platforms": ["weebly.com"]
+  "subdomain_platforms": ["weebly.com", "wordpress.com"]
 }

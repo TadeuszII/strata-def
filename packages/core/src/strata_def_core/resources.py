@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
@@ -18,12 +19,31 @@ SHORTENERS_FILE = "shorteners.json"
 ## Format version of the shorteners file this module reads.
 SHORTENERS_FORMAT_VERSION = 1
 
+## File name of the list of brands in the resources folder.
+BRANDS_FILE = "brands.json"
+
+## Format version of the brands file this module reads.
+BRANDS_FORMAT_VERSION = 1
+
 ## Number of hex characters of SHA-256 kept in a file fingerprint.
 FINGERPRINT_LENGTH = 12
 
 ## resources/ folder in the repository root: this module sits in
 ## packages/core/src/strata_def_core/, four folders below the root.
 _REPO_RESOURCES_DIR = Path(__file__).resolve().parents[4] / "resources"
+
+
+##### One brand that phishing pages impersonate, read from brands.json.
+##### Holds the brand name, the domains the brand really owns and the words that point to the
+##### brand in an address.
+@dataclass(frozen=True)
+class Brand:
+    ## Display name of the brand, unique in the list.
+    brand_name: str
+    ## Lowercase domains owned by the brand, without a trailing dot; at least one.
+    official_domains: tuple[str, ...]
+    ## Lowercase words that point to the brand in an address; may be empty.
+    keywords: tuple[str, ...]
 
 
 #### Finds the folder with the shared reference lists.
@@ -79,6 +99,38 @@ def load_shorteners() -> frozenset[str]:
     return frozenset(name.lower() for name in data["shorteners"])
 
 
+#### Reads the list of brands shared by the whole system, once per process.
+#### Needs the brands.json file in resources_dir():
+#### {"format_version": 1, "brands": [{"brand_name": ..., "official_domains": [...],
+#### "keywords": [...]}, ...]}.
+#### Parses the JSON, checks the file layout and every brand, then builds one Brand per entry
+#### in file order; the result is cached until load_brands.cache_clear(). A file that is not
+#### valid JSON, has a wrong layout or repeats a brand name raises ValueError naming the file
+#### and the problem.
+#### Returns a tuple of Brand.
+@cache
+def load_brands() -> tuple[Brand, ...]:
+    ## Location of the brands file.
+    path = resources_dir() / BRANDS_FILE
+    ## Raw content of the file as Python data.
+    data = _read_json(path)
+    _check_brands_layout(data, path)
+    ## Brands built from the entries of the file.
+    brands = tuple(_parse_brand(entry, path) for entry in data["brands"])
+    _check_unique_brand_names(brands, path)
+    return brands
+
+
+#### Gives the fingerprint of the list of brands, for artifact_versions of a layer and the
+#### metadata of models trained on the list.
+#### Needs the brands.json file in resources_dir().
+#### Hashes the raw bytes of the file with file_fingerprint, so any change of the file gives a
+#### new fingerprint.
+#### Returns 12 hex characters.
+def brands_fingerprint() -> str:
+    return file_fingerprint(resources_dir() / BRANDS_FILE)
+
+
 #### Reads a JSON file.
 #### Needs path: location of the file.
 #### Parses the file as UTF-8 JSON; a parse error becomes ValueError with the file name.
@@ -118,6 +170,93 @@ def _check_shorteners_layout(data: object, path: Path) -> None:
     ### The list is not a list of non-empty strings: reject.
     if not isinstance(names, list) or not all(isinstance(n, str) and n for n in names):
         raise ValueError(f"{path}: 'shorteners' must be a list of non-empty strings")
+
+
+#### Checks the top-level layout of the parsed brands file.
+#### Needs data: parsed content of the file; path: its location, for error messages.
+#### Requires an object with exactly the keys format_version and brands, format_version equal
+#### to BRANDS_FORMAT_VERSION and brands being a list.
+#### Raises ValueError at the first broken rule.
+#### Returns nothing.
+def _check_brands_layout(data: object, path: Path) -> None:
+    ### The top level is not a JSON object: reject.
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected a JSON object, got {type(data).__name__}")
+    ### The keys differ from the expected pair: reject.
+    if set(data) != {"format_version", "brands"}:
+        raise ValueError(f"{path}: expected keys ['brands', 'format_version'], got {sorted(data)}")
+    ### The format version is not the supported one: reject.
+    if data["format_version"] != BRANDS_FORMAT_VERSION:
+        raise ValueError(
+            f"{path}: unsupported format_version {data['format_version']!r}, "
+            f"expected {BRANDS_FORMAT_VERSION}"
+        )
+    ### The brands value is not a list: reject.
+    if not isinstance(data["brands"], list):
+        raise ValueError(f"{path}: 'brands' must be a list")
+
+
+#### Builds one Brand from an entry of the brands file.
+#### Needs entry: one element of the "brands" list; path: location of the file, for error
+#### messages.
+#### Requires an object with exactly the keys brand_name, official_domains and keywords, a
+#### non-empty name, at least one official domain and both lists made of non-empty strings.
+#### Raises ValueError naming the file and the entry at the first broken rule.
+#### Returns the Brand with the lists turned into tuples.
+def _parse_brand(entry: object, path: Path) -> Brand:
+    ### The entry is not a JSON object: reject.
+    if not isinstance(entry, dict):
+        raise ValueError(f"{path}: every brand must be a JSON object, got {entry!r}")
+    ### The keys differ from the expected three: reject.
+    if set(entry) != {"brand_name", "official_domains", "keywords"}:
+        raise ValueError(
+            f"{path}: brand keys must be ['brand_name', 'keywords', 'official_domains'], "
+            f"got {sorted(entry)}"
+        )
+    ## Name of the brand as written in the file.
+    name = entry["brand_name"]
+    ### The name is missing or empty: reject.
+    if not isinstance(name, str) or not name:
+        raise ValueError(f"{path}: brand_name must be a non-empty string, got {name!r}")
+    ## Official domains of the brand as written in the file.
+    domains = entry["official_domains"]
+    ## Keywords of the brand as written in the file.
+    keywords = entry["keywords"]
+    ### The domains are not a non-empty list of non-empty strings: reject.
+    if not _is_string_list(domains) or not domains:
+        raise ValueError(
+            f"{path}: brand {name!r}: 'official_domains' must be a non-empty list of "
+            "non-empty strings"
+        )
+    ### The keywords are not a list of non-empty strings: reject.
+    if not _is_string_list(keywords):
+        raise ValueError(f"{path}: brand {name!r}: 'keywords' must be a list of non-empty strings")
+    return Brand(brand_name=name, official_domains=tuple(domains), keywords=tuple(keywords))
+
+
+#### Tells whether a value is a list of non-empty strings.
+#### Needs value: any parsed JSON value.
+#### Checks the type of the value and of every element.
+#### Returns True for a list (possibly empty) whose elements are all non-empty strings.
+def _is_string_list(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) and item for item in value)
+
+
+#### Checks that no brand name appears twice in the list.
+#### Needs brands: the parsed brands in file order; path: location of the file, for error
+#### messages.
+#### Walks the brands and remembers the names already seen.
+#### Raises ValueError naming the first repeated name.
+#### Returns nothing.
+def _check_unique_brand_names(brands: tuple[Brand, ...], path: Path) -> None:
+    ## Names of the brands checked so far.
+    seen: set[str] = set()
+    ### Visit every brand in file order.
+    for brand in brands:
+        ### The name was already seen: reject.
+        if brand.brand_name in seen:
+            raise ValueError(f"{path}: duplicate brand_name {brand.brand_name!r}")
+        seen.add(brand.brand_name)
 
 
 #### Gives the fingerprint of a data file, for artifact_versions of a layer.
