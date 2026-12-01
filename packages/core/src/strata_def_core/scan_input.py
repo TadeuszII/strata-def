@@ -11,15 +11,25 @@ from strata_def_core.resources import load_platforms
 from strata_def_core.settings import ScanSettings
 
 
+#### Decomposes an address into the contract Target, the only way layers and services split
+#### an address into its parts.
+#### Needs url: absolute http(s) address; the shared platform list from load_platforms().
+#### Runs strata_def_features.parse_url with the platform list and converts the features
+#### Target dataclass into the contract Target field by field. An invalid address raises
+#### strata_def_features.UrlParseError (a ValueError) unchanged.
+#### Returns the contract Target.
+def parse_target(url: str) -> Target:
+    return Target.model_validate(dataclasses.asdict(parse_url(url, load_platforms())))
+
+
 #### Builds the input every layer receives for a new top-level live scan of an address.
 #### Needs url: the address to scan, absolute http(s); origin: where the request came from;
 #### settings: scan time budget; clock: function returning the current aware datetime,
 #### utc_now by default; disabled_layers: ids of layers disabled for this scan, none by
 #### default.
-#### Decomposes the address with parse_url and the shared platform list, converts the
-#### features Target dataclass into the contract Target, gives the scan a new UUID version 7
-#### and sets deadline_at to the creation moment plus settings.layer_deadline_s. An invalid
-#### address raises strata_def_features.UrlParseError (a ValueError) unchanged.
+#### Decomposes the address with parse_target, gives the scan a new UUID version 7 and sets
+#### deadline_at to the creation moment plus settings.layer_deadline_s. An invalid address
+#### raises strata_def_features.UrlParseError (a ValueError) unchanged.
 #### Returns the LayerInput with depth 0, mode "live" and no artifacts.
 def build_layer_input(
     url: str,
@@ -29,7 +39,7 @@ def build_layer_input(
     disabled_layers: Iterable[str] = (),
 ) -> LayerInput:
     ## Decomposed address in the contract form.
-    target = Target.model_validate(dataclasses.asdict(parse_url(url, load_platforms())))
+    target = parse_target(url)
     ## Moment the scan was created.
     created_at = clock()
     return LayerInput(

@@ -25,6 +25,12 @@ BRANDS_FILE = "brands.json"
 ## Format version of the brands file this module reads.
 BRANDS_FORMAT_VERSION = 1
 
+## File name of the Unicode confusables data (UTS #39) in the resources folder.
+CONFUSABLES_FILE = "confusables.txt"
+
+## The only mapping type in confusables.txt: "MA" (mixed-script, any-case confusable).
+CONFUSABLES_TYPE = "MA"
+
 ## Number of hex characters of SHA-256 kept in a file fingerprint.
 FINGERPRINT_LENGTH = 12
 
@@ -129,6 +135,93 @@ def load_brands() -> tuple[Brand, ...]:
 #### Returns 12 hex characters.
 def brands_fingerprint() -> str:
     return file_fingerprint(resources_dir() / BRANDS_FILE)
+
+
+#### Reads the Unicode confusables data used to build confusable skeletons, once per process.
+#### Needs the confusables.txt file in resources_dir(), the unchanged UTS #39 data file; each
+#### data line is "source ; target ; type # comment" with code points written in hex and a
+#### target of one or more code points separated by spaces.
+#### Reads the file as UTF-8 with an optional BOM, skips empty and comment lines and parses
+#### every other line with _parse_confusable_line; the result is cached until
+#### load_confusables.cache_clear(). A line in a wrong format or with a type other than
+#### CONFUSABLES_TYPE raises ValueError naming the file and the line number.
+#### Returns a dict from one source character to its prototype string.
+@cache
+def load_confusables() -> dict[str, str]:
+    ## Location of the confusables file.
+    path = resources_dir() / CONFUSABLES_FILE
+    ## Prototype of every source character read so far.
+    prototypes: dict[str, str] = {}
+    ### Visit every line with its 1-based number.
+    for line_number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+        ## The line without its comment and surrounding whitespace.
+        data = line.split("#", 1)[0].strip()
+        ### The line is empty or only a comment: skip it.
+        if not data:
+            continue
+        ## Source character and prototype parsed from the line.
+        source, prototype = _parse_confusable_line(data, path, line_number)
+        prototypes[source] = prototype
+    return prototypes
+
+
+#### Gives the fingerprint of the confusables data, for artifact_versions of a layer.
+#### Needs the confusables.txt file in resources_dir().
+#### Hashes the raw bytes of the file with file_fingerprint.
+#### Returns 12 hex characters.
+def confusables_fingerprint() -> str:
+    return file_fingerprint(resources_dir() / CONFUSABLES_FILE)
+
+
+#### Parses the data part of one line of confusables.txt.
+#### Needs data: the line without its comment, not empty; path: location of the file and
+#### line_number: 1-based number of the line, both for error messages.
+#### Splits the data into three fields at ";", requires exactly one source code point, at
+#### least one target code point and the type CONFUSABLES_TYPE, and turns the hex code points
+#### into characters. Raises ValueError naming the file and the line at the first broken
+#### rule.
+#### Returns a (source character, prototype string) pair.
+def _parse_confusable_line(data: str, path: Path, line_number: int) -> tuple[str, str]:
+    ## The three fields of the line without surrounding whitespace.
+    fields = [field.strip() for field in data.split(";")]
+    ### The line does not have exactly three fields: reject.
+    if len(fields) != 3:
+        raise ValueError(f"{path}:{line_number}: expected 'source ; target ; type', got {data!r}")
+    ## Raw source, target and type fields.
+    source_field, target_field, mapping_type = fields
+    ### The type is not the only supported one: reject.
+    if mapping_type != CONFUSABLES_TYPE:
+        raise ValueError(
+            f"{path}:{line_number}: unsupported type {mapping_type!r}, expected "
+            f"{CONFUSABLES_TYPE!r}"
+        )
+    ## Source characters decoded from the source field.
+    source = _decode_code_points(source_field, path, line_number)
+    ## Prototype decoded from the target field.
+    prototype = _decode_code_points(target_field, path, line_number)
+    ### The source is not exactly one character or the target is empty: reject.
+    if len(source) != 1 or not prototype:
+        raise ValueError(
+            f"{path}:{line_number}: expected one source code point and at least one target "
+            f"code point, got {data!r}"
+        )
+    return source, prototype
+
+
+#### Turns a field of hex code points separated by spaces into a string.
+#### Needs field: the field text; path: location of the file and line_number: 1-based number
+#### of the line, both for error messages.
+#### Parses every space-separated token as a hex number and turns it into a character; a
+#### token that is not hex or is outside the Unicode range raises ValueError naming the file
+#### and the line.
+#### Returns the decoded string, "" for an empty field.
+def _decode_code_points(field: str, path: Path, line_number: int) -> str:
+    ### Decode every token of the field.
+    try:
+        return "".join(chr(int(token, 16)) for token in field.split())
+    ### A token is not a hex number or not a valid code point: reject.
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f"{path}:{line_number}: invalid code point in {field!r}") from exc
 
 
 #### Reads a JSON file.

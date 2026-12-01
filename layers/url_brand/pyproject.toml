@@ -6,6 +6,7 @@ dependencies = [
     "strata-def-contracts",
     "strata-def-core",
     "rapidfuzz>=3.14,<4",
+    "dnstwist==20250130",
 ]
 
 [tool.uv.sources]

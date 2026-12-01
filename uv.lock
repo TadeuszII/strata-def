@@ -114,6 +114,15 @@ wheels = [
 ]
 
 [[package]]
+name = "dnstwist"
+version = "20250130"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e7/0e/88b4c5c7f3077c0d2e8544a14e321fce80b3cf0148a46dec9724e27c61d3/dnstwist-20250130.tar.gz", hash = "sha256:8b6dd9c42a643a0e8b087903c0e6d75c0f6cebf94920ab0b7760ac2522c6bb42", size = 22718, upload-time = "2025-01-30T19:42:34.894Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5e/ce/46904c85804952c8d42c67603e7a14b7bf26f0277fc4ea1fd6048308b82a/dnstwist-20250130-py3-none-any.whl", hash = "sha256:41dbe883097696b07f293069cf4c88cca52279d7881d90e53017062cece2ce34", size = 22279, upload-time = "2025-01-30T19:42:33.588Z" },
+]
+
+[[package]]
 name = "fastapi"
 version = "0.165.0"
 source = { registry = "https://pypi.org/simple" }
@@ -628,6 +637,7 @@ name = "strata-def-layer-url-brand"
 version = "0.1.0"
 source = { editable = "layers/url_brand" }
 dependencies = [
+    { name = "dnstwist" },
     { name = "rapidfuzz" },
     { name = "strata-def-contracts" },
     { name = "strata-def-core" },
@@ -635,6 +645,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dnstwist", specifier = "==20250130" },
     { name = "rapidfuzz", specifier = ">=3.14,<4" },
     { name = "strata-def-contracts", editable = "packages/contracts" },
     { name = "strata-def-core", editable = "packages/core" },
