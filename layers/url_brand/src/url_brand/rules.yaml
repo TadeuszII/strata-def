@@ -1,0 +1,32 @@
+# Starting values; the final ones are set on the validation part of the collector data (calibration).
+# Points of every kind of evidence and the thresholds of the brand matching rules.
+
+points:
+  homoglyph: 90
+  typosquat_permutation: 80
+  typosquat_similarity: 70
+  in_userinfo: 80
+  in_subdomain: 70
+  in_domain: 60
+  in_path: 30
+  # Points for a match of a short brand name (see short_name_max_length).
+  in_domain_short: 30
+  in_subdomain_short: 30
+  in_userinfo_short: 40
+  in_path_short: 10
+
+# Brand names shorter than this many characters take no part in matching ("x", "t", "db").
+min_name_length: 3
+
+# Brand names up to this many characters are short: matched only by an exact token or an
+# equal skeleton, with the *_short points.
+short_name_max_length: 4
+
+# Approximate comparison is used only for brand names of at least this many characters.
+similarity_min_length: 7
+
+# Lowest normalized Damerau-Levenshtein similarity of two skeletons counted as typosquatting.
+similarity_threshold: 0.85
+
+# Largest number of adjacent tokens joined into one candidate ("poczta-polska").
+max_joined_tokens: 3

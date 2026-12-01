@@ -1,0 +1,17 @@
+id: url_brand
+name: Marka w adresie
+latin: Stratum nominis
+part: I
+role: assessor
+version: 2.0.0
+needs: []
+description: >
+  Compares the address with protected brands: exact brand words, typosquatting by string
+  similarity and domain permutations, and look-alike characters.
+reason_codes:
+  - url_brand.homoglyph
+  - url_brand.typosquat
+  - url_brand.in_domain
+  - url_brand.in_subdomain
+  - url_brand.in_userinfo
+  - url_brand.in_path

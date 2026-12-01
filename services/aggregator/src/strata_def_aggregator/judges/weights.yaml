@@ -4,3 +4,4 @@
 default_weight: 1.0
 weights:
   url_lexical: 1.0
+  url_brand: 1.0

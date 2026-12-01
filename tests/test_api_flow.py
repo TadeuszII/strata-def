@@ -3,8 +3,8 @@ from strata_def_api.app import app
 from strata_def_contracts import Status, Verdict, VerdictValue
 
 
-#### Checks the full flow through the default application with the real url_lexical layer:
-#### a plain address is accepted, scanned in the background and allowed.
+#### Checks the full flow through the default application with the real url_lexical and
+#### url_brand layers: a plain address is accepted, scanned in the background and allowed.
 #### Needs no parameters; uses the default application and settings from the environment.
 #### Returns nothing.
 def test_api_flow_allows_plain_address():
@@ -26,4 +26,7 @@ def test_api_flow_allows_plain_address():
     ## Verdict validated against the contract.
     verdict = Verdict.model_validate(body["verdict"])
     assert verdict.verdict is VerdictValue.ALLOW
-    assert [(s.layer_id, s.state) for s in verdict.layers] == [("url_lexical", Status.OK)]
+    assert {(s.layer_id, s.state) for s in verdict.layers} == {
+        ("url_lexical", Status.OK),
+        ("url_brand", Status.OK),
+    }

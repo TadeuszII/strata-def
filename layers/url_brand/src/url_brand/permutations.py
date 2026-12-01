@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from functools import cache
 
 import dnstwist
+import idna
 from strata_def_core.resources import Brand, load_brands
 from strata_def_core.scan_input import parse_target
 
@@ -94,18 +95,18 @@ def _registrable(brand: Brand) -> list[tuple[str, str]]:
 #### Needs domain: registrable domain in ASCII form; suffix: its public suffix from
 #### parse_target; techniques: names of dnstwist techniques to run, FUZZERS by default
 #### (other names are used by measurements in evaluation/).
-#### Takes the name as the registrable domain without ".<suffix>", decoded from punycode into
-#### Unicode as dnstwist expects, and sets subdomain, domain and tld of the dnstwist Fuzzer by
-#### hand before generating, so dnstwist never splits the domain with its own short suffix
-#### list. Runs each technique separately, because one dnstwist run keeps a single technique
-#### for a domain produced by several of them.
+#### Takes the name part in Unicode with unicode_name, as dnstwist expects, and sets
+#### subdomain, domain and tld of the dnstwist Fuzzer by hand before generating, so dnstwist
+#### never splits the domain with its own short suffix list. Runs each technique separately,
+#### because one dnstwist run keeps a single technique for a domain produced by several of
+#### them.
 #### Returns a sorted list of (technique, generated domain) pairs; dnstwist gives the domains
 #### in lowercase ASCII with punycode labels, lowercased again here.
 def _generate(
     domain: str, suffix: str, techniques: tuple[str, ...] = FUZZERS
 ) -> list[tuple[str, str]]:
     ## Name part of the registrable domain in Unicode form.
-    name = domain.removesuffix(f".{suffix}").encode("ascii").decode("idna")
+    name = unicode_name(domain, suffix)
     ## dnstwist generator; the domain given to the constructor is replaced below.
     fuzzer = dnstwist.Fuzzer(domain)
     fuzzer.subdomain = ""
@@ -118,6 +119,18 @@ def _generate(
         fuzzer.generate(fuzzers=[technique])
         pairs.update((technique, found["domain"].lower()) for found in fuzzer.domains)
     return sorted(pairs)
+
+
+#### Takes the name part of a domain in Unicode form.
+#### Needs domain: domain in ASCII form, punycode for non-ASCII labels; suffix: its public
+#### suffix, "" when it has none.
+#### Removes ".<suffix>" and decodes punycode labels with the idna library (IDNA2008), the
+#### same standard parse_url and dnstwist use; a label that is not valid IDNA2008 raises
+#### idna.IDNAError.
+#### Returns the name in Unicode, e.g. a Cyrillic look-alike of "paypal" for
+#### "xn--ypal-43d9g.com" with suffix "com".
+def unicode_name(domain: str, suffix: str) -> str:
+    return idna.decode(domain.removesuffix(f".{suffix}"))
 
 
 #### Collects every domain the brands really own, in the form of the table keys.

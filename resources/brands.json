@@ -101,7 +101,7 @@
     {"brand_name": "Notion", "official_domains": ["notion.so"], "keywords": ["notion"]},
     {"brand_name": "Cloudflare", "official_domains": ["cloudflare.com"], "keywords": ["cloudflare"]},
     {"brand_name": "GoDaddy", "official_domains": ["godaddy.com"], "keywords": ["godaddy", "go-daddy"]},
-    {"brand_name": "WordPress", "official_domains": ["wordpress.com", "wordpress.org"], "keywords": ["wordpress", "wp-admin"]},
+    {"brand_name": "WordPress", "official_domains": ["wordpress.com", "wordpress.org"], "keywords": ["wordpress"]},
     {"brand_name": "OpenAI", "official_domains": ["openai.com", "chatgpt.com"], "keywords": ["openai", "chatgpt"]},
     {"brand_name": "NordVPN", "official_domains": ["nordvpn.com"], "keywords": ["nordvpn", "nord-vpn"]},
     {"brand_name": "Tesonet", "official_domains": ["tesonet.com"], "keywords": ["tesonet"]},

@@ -302,6 +302,7 @@ def test_load_weights_judge_reads_repo_file():
     assert WEIGHTS_PATH.is_file()
     assert judge.default_weight == 1.0
     assert judge.weights["url_lexical"] == 1.0
+    assert judge.weights["url_brand"] == 1.0
     assert judge.thresholds == Thresholds(warn_from=40.0, block_from=70.0)
 
 

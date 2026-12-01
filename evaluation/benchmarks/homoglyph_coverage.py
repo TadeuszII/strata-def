@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from strata_def_core.resources import load_brands
 from url_brand.homoglyphs import domain_skeleton
-from url_brand.permutations import _generate, _registrable
+from url_brand.permutations import _generate, _registrable, unicode_name
 from url_brand.similarity import damerau_levenshtein_distance, normalized_similarity
 
 ## The only dnstwist technique measured here.
@@ -54,15 +54,6 @@ def registrable_owners() -> dict[str, tuple[str, list[str]]]:
         for domain, suffix in _registrable(brand):
             owners.setdefault(domain, (suffix, []))[1].append(brand.brand_name)
     return owners
-
-
-#### Takes the name part of a domain in Unicode form.
-#### Needs domain: domain in ASCII form, punycode for non-ASCII labels; suffix: its public
-#### suffix.
-#### Removes ".<suffix>" and decodes punycode labels with the standard library IDNA codec.
-#### Returns the name in Unicode.
-def unicode_name(domain: str, suffix: str) -> str:
-    return domain.removesuffix(f".{suffix}").encode("ascii").decode("idna")
 
 
 #### Compares a look-alike name with the brand name it was made from, on their skeletons.

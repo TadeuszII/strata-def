@@ -564,6 +564,7 @@ dependencies = [
     { name = "strata-def-aggregator" },
     { name = "strata-def-contracts" },
     { name = "strata-def-core" },
+    { name = "strata-def-layer-url-brand" },
     { name = "strata-def-layer-url-lexical" },
     { name = "uvicorn" },
 ]
@@ -574,6 +575,7 @@ requires-dist = [
     { name = "strata-def-aggregator", editable = "services/aggregator" },
     { name = "strata-def-contracts", editable = "packages/contracts" },
     { name = "strata-def-core", editable = "packages/core" },
+    { name = "strata-def-layer-url-brand", editable = "layers/url_brand" },
     { name = "strata-def-layer-url-lexical", editable = "layers/url_lexical" },
     { name = "uvicorn", specifier = ">=0.32" },
 ]
@@ -634,10 +636,12 @@ requires-dist = [
 
 [[package]]
 name = "strata-def-layer-url-brand"
-version = "0.1.0"
+version = "2.0.0"
 source = { editable = "layers/url_brand" }
 dependencies = [
     { name = "dnstwist" },
+    { name = "idna" },
+    { name = "pyyaml" },
     { name = "rapidfuzz" },
     { name = "strata-def-contracts" },
     { name = "strata-def-core" },
@@ -646,6 +650,8 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "dnstwist", specifier = "==20250130" },
+    { name = "idna", specifier = ">=3.20,<4" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "rapidfuzz", specifier = ">=3.14,<4" },
     { name = "strata-def-contracts", editable = "packages/contracts" },
     { name = "strata-def-core", editable = "packages/core" },
