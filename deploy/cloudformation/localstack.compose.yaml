@@ -1,0 +1,34 @@
+# LocalStack: an emulated AWS account on this computer, used to try the CloudFormation templates.
+# Run from the repository root:
+#   docker compose -f deploy/cloudformation/localstack.compose.yaml --env-file .env up -d
+name: strata-def-localstack
+
+services:
+  localstack:
+    image: localstack/localstack:2026.12.0
+    # LocalStack finds its own container by this name when it connects task containers to its network.
+    container_name: localstack-main
+    environment:
+      # The token activates the plan that contains ECS, ECR and ELB. Compose refuses to start without it.
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:?Set LOCALSTACK_AUTH_TOKEN in .env}
+      # No state is written to disk: every start is an empty account.
+      PERSISTENCE: "0"
+    # Published only on the loopback address: reachable from this computer alone.
+    ports:
+      # Gateway: the AWS API, the ECR registry and the load balancers.
+      - "127.0.0.1:4566:4566"
+      # External service ports.
+      - "127.0.0.1:4510-4559:4510-4559"
+    # The Docker socket lets LocalStack start ECS tasks as containers. It also gives LocalStack full
+    # control over Docker on this computer.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4566/_localstack/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 20

@@ -1,0 +1,35 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: strata-def image registry - ECR repository of the application image.
+
+# The repository is a stack of its own, apart from the ECS cluster, because the image must already be
+# in ECR when the ECS service is created. Order: this stack, image push, application stack.
+
+Parameters:
+  Project:
+    Type: String
+    Default: strata-def
+    Description: Value of the Project tag.
+  Owner:
+    Type: String
+    Default: TadeuszII
+    Description: Value of the Owner tag.
+
+Resources:
+  AppRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: strata-def-app
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+Outputs:
+  AppRepositoryUri:
+    Description: URI of the repository, without an image tag.
+    Value: !GetAtt AppRepository.RepositoryUri
+    Export:
+      Name: strata-def-registry-AppRepositoryUri

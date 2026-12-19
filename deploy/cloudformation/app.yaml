@@ -1,0 +1,268 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: strata-def application - API on ECS Fargate behind an Application Load Balancer.
+
+# Uses the exports of the stacks strata-def-network and strata-def-registry. The image with the tag
+# ImageTag must already be in the repository.
+
+Parameters:
+  Project:
+    Type: String
+    Default: strata-def
+    Description: Value of the Project tag.
+  Owner:
+    Type: String
+    Default: TadeuszII
+    Description: Value of the Owner tag.
+  ImageTag:
+    Type: String
+    Description: Tag of the strata-def-app image in ECR.
+
+Resources:
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /strata-def/api
+      RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  # Role of ECS itself: pulls the image from ECR and writes the logs. The task has no role of its own
+  # because the API uses no AWS services.
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  # The container follows the same rules as in deploy/compose/compose.yaml, with one exception:
+  # Fargate has no "no-new-privileges" option (dockerSecurityOptions is not supported there).
+  ApiTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: strata-def-api
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      # 0.5 vCPU and 1 GB of memory.
+      Cpu: "512"
+      Memory: "1024"
+      ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      # Empty volume on the ephemeral storage of the task, deleted with the task. It replaces the
+      # tmpfs, which Fargate does not support.
+      Volumes:
+        - Name: tmp
+      ContainerDefinitions:
+        - Name: api
+          Image: !Sub
+            - ${RepositoryUri}:${ImageTag}
+            - RepositoryUri: !ImportValue strata-def-registry-AppRepositoryUri
+          Essential: true
+          # The same unprivileged user as in the image.
+          User: "10001:10001"
+          ReadonlyRootFilesystem: true
+          LinuxParameters:
+            Capabilities:
+              Drop:
+                - ALL
+          MountPoints:
+            - SourceVolume: tmp
+              ContainerPath: /tmp
+              ReadOnly: false
+          PortMappings:
+            - ContainerPort: 8000
+              Protocol: tcp
+          # Every other setting of the API stays unset, so the code uses its default.
+          Environment:
+            # The server must listen on all interfaces to be reachable by the load balancer.
+            - Name: API_HOST
+              Value: 0.0.0.0
+            - Name: API_PORT
+              Value: "8000"
+            - Name: STRATA_RESOURCES_DIR
+              Value: /app/resources
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref ApiLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: api
+          # The image has no curl, so Python asks /health; an error status or no answer exits with 1.
+          HealthCheck:
+            Command:
+              - CMD
+              - /app/.venv/bin/python
+              - -c
+              - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+            Interval: 10
+            Timeout: 5
+            Retries: 5
+            StartPeriod: 10
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  # The inbound rules are resources of their own: LocalStack silently drops rules written inside a
+  # security group. On AWS both forms mean the same.
+  LoadBalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Load balancer - HTTP from the internet
+      VpcId: !ImportValue strata-def-network-VpcId
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  ApiSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: API tasks - only from the load balancer
+      VpcId: !ImportValue strata-def-network-VpcId
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  LoadBalancerIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !GetAtt LoadBalancerSecurityGroup.GroupId
+      Description: HTTP from anywhere
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      CidrIp: 0.0.0.0/0
+
+  ApiIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !GetAtt ApiSecurityGroup.GroupId
+      Description: API port from the load balancer
+      IpProtocol: tcp
+      FromPort: 8000
+      ToPort: 8000
+      SourceSecurityGroupId: !GetAtt LoadBalancerSecurityGroup.GroupId
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: application
+      Scheme: internet-facing
+      Subnets: !Split [",", !ImportValue strata-def-network-PublicSubnetIds]
+      SecurityGroups:
+        - !GetAtt LoadBalancerSecurityGroup.GroupId
+      LoadBalancerAttributes:
+        # GET /scan/{id}?wait=true holds the connection for up to 60 s (the scan time limit) and the
+        # browser extension waits 70 s. The default of 60 s would cut such a request off.
+        - Key: idle_timeout.timeout_seconds
+          Value: "75"
+        # Access logs contain client IP addresses, which must not be stored.
+        - Key: access_logs.s3.enabled
+          Value: "false"
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  ApiTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !ImportValue strata-def-network-VpcId
+      # Fargate tasks have no instance, so they are registered by their IP address.
+      TargetType: ip
+      Protocol: HTTP
+      Port: 8000
+      HealthCheckPath: /health
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  # Plain HTTP is for LocalStack only. A deployment on real AWS needs an HTTPS listener first.
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Protocol: HTTP
+      Port: 80
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref ApiTargetGroup
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  # Scans are kept in the memory of the API process: a scan started in one task is unknown to
+  # another, so there is always exactly one task. A deployment stops the old task before it starts
+  # the new one (0-100 %), and zone rebalancing, which would run two tasks for a while, is off.
+  # ECS accepts the target group only after a listener uses it, hence DependsOn.
+  ApiService:
+    Type: AWS::ECS::Service
+    DependsOn: HttpListener
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref ApiTaskDefinition
+      LaunchType: FARGATE
+      DesiredCount: 1
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+      AvailabilityZoneRebalancing: DISABLED
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Split [",", !ImportValue strata-def-network-PrivateSubnetIds]
+          SecurityGroups:
+            - !GetAtt ApiSecurityGroup.GroupId
+          AssignPublicIp: DISABLED
+      LoadBalancers:
+        - ContainerName: api
+          ContainerPort: 8000
+          TargetGroupArn: !Ref ApiTargetGroup
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+Outputs:
+  LoadBalancerDnsName:
+    Description: DNS name of the load balancer.
+    Value: !GetAtt LoadBalancer.DNSName
+  ClusterName:
+    Description: Name of the ECS cluster.
+    Value: !Ref Cluster
+  ServiceName:
+    Description: Name of the ECS service.
+    Value: !GetAtt ApiService.Name
