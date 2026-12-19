@@ -1,3 +1,3 @@
 # strata-def
 
-Uruchomienie systemu w Dockerze (API z warstwami i PostgreSQL) opisuje [deploy/compose/README.md](deploy/compose/README.md).
+Running the system in Docker (the API with its layers and PostgreSQL) is described in [deploy/compose/README.md](deploy/compose/README.md).

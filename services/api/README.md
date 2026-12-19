@@ -1,35 +1,36 @@
 # strata-def-api
 
-API HTTP systemu (FastAPI) — punkt wejścia skanów. Przyjmuje adres, uruchamia skan w tle
-(orkiestrator + sędzia „wagi”) i oddaje werdykt przez long polling. Wyniki skanów są
-trzymane w pamięci procesu i znikają po restarcie.
+HTTP API of the system (FastAPI) — the entry point of scans. It takes an address, runs the scan
+in the background (orchestrator + the "weights" judge) and returns the verdict through long
+polling. Scan results are kept in the memory of the process and disappear after a restart.
 
-## Uruchomienie
+## Running
 
-Z korzenia repo:
+From the repository root:
 
 ```bash
 uv run python -m strata_def_api
 ```
 
-Serwer słucha na `API_HOST:API_PORT` (domyślnie `127.0.0.1:8000`). Log dostępu Uvicorna jest
-wyłączony, więc adres IP klienta nie trafia do logów. Ustawienia (zmienne środowiskowe)
-opisuje `.env.example` w korzeniu repo.
+The server listens on `API_HOST:API_PORT` (`127.0.0.1:8000` by default). The Uvicorn access log is
+turned off, so the client IP address does not reach the logs. The settings (environment variables)
+are described in `.env.example` in the repository root.
 
-## Endpointy
+## Endpoints
 
-- `POST /scan` — body `{"url": "...", "origin": "api"}` (`origin` opcjonalne: `extension_click`,
-  `interstitial`, `manual`, `api`, `collector`). Odpowiedź `202` z `{"scan_id": "..."}` od razu;
-  skan działa w tle. `422` dla adresu za długiego, niebędącego adresem http/https albo lokalnego
-  (ten komputer, sieć lokalna). Dla `origin` = `collector` (skan badawczy) wyłączane są warstwy
-  z `RESEARCH_DISABLED_LAYERS`.
-- `GET /scan/{scan_id}` — stan skanu: `{"scan_id", "status", "verdict"}`, gdzie `status` to
-  `queued`, `final` albo `failed` (żadna warstwa nie dała wyniku; `verdict` = `null`).
-  Z `?wait=true` czeka na koniec skanu najdłużej `SCAN_TIMEOUT_S` sekund, a jeśli skan nie
-  skończył, zwraca `queued`. `404` dla nieznanego id, `422` dla id niebędącego UUID.
+- `POST /scan` — body `{"url": "...", "origin": "api"}` (`origin` is optional: `extension_click`,
+  `interstitial`, `manual`, `api`, `collector`). The response `202` with `{"scan_id": "..."}` comes
+  at once; the scan runs in the background. `422` for an address that is too long, is not an
+  http/https address or is local (this computer, the local network). For `origin` = `collector`
+  (a research scan) the layers from `RESEARCH_DISABLED_LAYERS` are disabled.
+- `GET /scan/{scan_id}` — state of the scan: `{"scan_id", "status", "verdict"}`, where `status` is
+  `queued`, `final` or `failed` (no layer gave a result; `verdict` = `null`).
+  With `?wait=true` it waits for the end of the scan for at most `SCAN_TIMEOUT_S` seconds, and if
+  the scan has not finished, it returns `queued`. `404` for an unknown id, `422` for an id that is
+  not a UUID.
 - `GET /health` — `{"status": "ok"}`.
 
-## Przykładowe zapytania
+## Example requests
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/scan -H 'Content-Type: application/json' -d '{"url": "https://example.com/"}'
