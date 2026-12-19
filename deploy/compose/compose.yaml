@@ -1,0 +1,76 @@
+# Local system: the API with its layers and an empty PostgreSQL database.
+# Run from the repository root:
+#   docker compose -f deploy/compose/compose.yaml --env-file .env up --build -d
+name: strata-def
+
+services:
+  # API, orchestrator, layers and judge in one process. Scans are kept in the memory of that
+  # process, so there is exactly one Uvicorn worker.
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/app.Dockerfile
+    image: strata-def-app
+    # Only the settings of the API are listed, so the database password never reaches it.
+    environment:
+      # A name without a value passes the variable on unchanged, also when it is empty. A variable
+      # that is not set stays out of the container and the code uses its default.
+      SCAN_TIMEOUT_S:
+      LAYER_DEADLINE_S:
+      JUDGE_RESERVE_S:
+      JUDGE_WARN_FROM:
+      JUDGE_BLOCK_FROM:
+      API_MAX_URL_LENGTH:
+      RESEARCH_DISABLED_LAYERS:
+      # The server must listen on all interfaces of the container to be reachable from outside it.
+      API_HOST: 0.0.0.0
+      API_PORT: "8000"
+      STRATA_RESOURCES_DIR: /app/resources
+    # Published only on the loopback address: reachable from this computer alone.
+    ports:
+      - "127.0.0.1:8000:8000"
+    # The same unprivileged user as in the image.
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    # The image has no curl, so Python asks /health; an error status or no answer exits with 1.
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Empty database, reachable only from the compose network: no port is published.
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-strata}
+      POSTGRES_USER: ${POSTGRES_USER:-strata}
+      # There is no default password: compose refuses to start without one.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    # The postgres 18 image keeps its data in a version subfolder of /var/lib/postgresql.
+    volumes:
+      - pgdata:/var/lib/postgresql
+    # "$$" leaves the variable to the shell in the container. The check uses TCP because the
+    # temporary server that prepares a new database listens only on a Unix socket.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  pgdata:

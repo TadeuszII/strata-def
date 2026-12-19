@@ -1,0 +1,23 @@
+# Allow list of the Docker build context: everything is left out unless named below.
+*
+
+# Workspace definition, locked dependencies and the Python version.
+!pyproject.toml
+!uv.lock
+!.python-version
+
+# All workspace members; "uv sync --locked" needs the pyproject.toml of each one.
+!packages/
+!layers/
+!services/
+
+# Shared reference lists read at run time.
+!resources/
+
+# Caches, environments and secrets inside the allowed folders stay out.
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.venv
+**/.env
+**/.env.*
