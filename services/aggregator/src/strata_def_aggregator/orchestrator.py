@@ -33,13 +33,15 @@ class LayerEntry:
     run: LayerRun
 
 
-##### What one scan produced: every layer result and the verdict.
+##### What one scan produced: every layer result, the verdict and the time the judge worked.
 @dataclass(frozen=True)
 class ScanOutcome:
     ## One result per layer, in the order of the layer list given to run_scan.
     results: list[LayerResult]
     ## Verdict of the judge; None means the scan failed because no layer gave a score.
     verdict: Verdict | None
+    ## Time the judge worked, in whole milliseconds rounded down; 0 or more.
+    judge_latency_ms: int
 
 
 #### Runs one scan: every layer in parallel until the deadline, then the judge.
@@ -47,7 +49,8 @@ class ScanOutcome:
 #### function deciding the verdict from the results; clock: function returning the current
 #### aware datetime, utc_now by default.
 #### Writes the results of layers that must not run, runs the others in parallel until
-#### layer_input.deadline_at, puts all results back in layer order and asks the judge.
+#### layer_input.deadline_at, puts all results back in layer order and asks the judge, measuring
+#### its time with the same clock.
 #### Returns the ScanOutcome.
 async def run_scan(
     layer_input: LayerInput,
@@ -64,7 +67,18 @@ async def run_scan(
     ran = iter(await _run_until_deadline(to_run, layer_input, clock))
     ## Results of all layers, in layer order.
     results = [skip if skip is not None else next(ran) for skip in skipped]
-    return ScanOutcome(results=results, verdict=judge(results, clock))
+    ## Moment the judge was asked.
+    judge_started_at = clock()
+    ## Verdict of the judge, or None when it cannot decide.
+    verdict = judge(results, clock)
+    ## Time between the two clock readings around the judge.
+    judge_time = clock() - judge_started_at
+    return ScanOutcome(
+        results=results,
+        verdict=verdict,
+        # The system clock may be set back while the judge works; that counts as no time.
+        judge_latency_ms=max(0, judge_time // timedelta(milliseconds=1)),
+    )
 
 
 #### Decides whether a layer is left out of the scan and writes its result if so.

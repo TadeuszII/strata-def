@@ -170,35 +170,6 @@ def _new_password() -> str:
     return secrets.token_hex(16)
 
 
-#### Guards the API role, which is shared by all databases of the server.
-#### Needs server_url: the shared server, with a superuser.
-#### Fails before any change when the role already exists, because it may be in use. Otherwise
-#### drops it after the test. A fixture that creates a database must depend on this one, so the
-#### database with the privileges of the role is dropped first.
-#### Yields nothing.
-@pytest.fixture
-def free_api_role(server_url: URL) -> Iterator[None]:
-    ## Engine connected to the server.
-    server = create_engine(server_url, isolation_level="AUTOCOMMIT")
-    with server.connect() as connection:
-        ## Whether the role is on the server before the test.
-        exists = connection.execute(
-            text("SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = :role)"), {"role": API_ROLE}
-        ).scalar_one()
-    ### The role belongs to someone else: stop without touching it.
-    if exists:
-        server.dispose()
-        pytest.fail(
-            f"The role {API_ROLE} already exists on the test server. These tests create and drop "
-            "it, so use a server without it.",
-            pytrace=False,
-        )
-    yield
-    with server.connect() as connection:
-        connection.execute(text(f"DROP ROLE IF EXISTS {API_ROLE}"))
-    server.dispose()
-
-
 #### Gives the engine of an empty database on a server without the API role.
 #### Needs free_api_role: guard of the role, which must come first; request: pytest's access to
 #### fixtures, used to create empty_database only after the guard.

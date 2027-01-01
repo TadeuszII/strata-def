@@ -26,11 +26,12 @@ Set two different passwords in `.env`. They have no defaults and compose does no
 them. Never commit `.env`.
 
 - `POSTGRES_PASSWORD`: owner of the database, used by `postgres` and `migrate`,
-- `DB_API_PASSWORD`: database user `strata_api`, which `migrate` creates for the API.
+- `DB_API_PASSWORD`: database user `strata_api`, which `migrate` creates and `api` logs in with.
 
-The `api` service gets only its own settings, never a database password. A setting that is
-missing from `.env` takes its default from the code. `API_HOST` and `API_PORT` from `.env` are not
-used here: the server listens on `0.0.0.0:8000` inside the container.
+The `api` service gets only its own settings: `DB_HOST`, `DB_NAME`, `DB_USER` (`strata_api`) and
+`DB_PASSWORD` (the value of `DB_API_PASSWORD`), never the password of the owner. Any other setting
+that is missing from `.env` takes its default from the code. `API_HOST` and `API_PORT` from `.env`
+are not used here: the server listens on `0.0.0.0:8000` inside the container.
 
 ## Build and start
 
@@ -65,7 +66,16 @@ Wait for the verdict:
 curl -s "http://127.0.0.1:8000/scan/<scan_id>?wait=true"
 ```
 
-Scans are kept in the memory of the API process and disappear when the container restarts.
+Scans, layer results and verdicts are saved in the database and survive a restart of the containers.
+A scan that was still running when `api` stopped is marked as `failed` at its next start.
+
+An answer `503` means that the API works but the database does not: no scan was started and no
+verdict is given. `/health` still answers `200`, because it does not ask the database. When
+`postgres` is back, the API works again without a restart. The reason of a `503` is in the log of
+`api`.
+
+`api` does not start without the database: when `postgres` is stopped, start the whole system with the
+`up` command above.
 
 ## Logs
 
@@ -75,12 +85,13 @@ docker compose -f deploy/compose/compose.yaml --env-file .env logs api
 
 ## Database
 
-The `migrate` service creates the tables and the user `strata_api`. The API does not use the database
-yet: it has no database settings and keeps scans in memory. The command and the privileges of both
-users are described in [migrations/README.md](../../migrations/README.md).
+The `migrate` service creates the tables and the user `strata_api`, with which the API saves and reads
+scans. The command and the privileges of both users are described in
+[migrations/README.md](../../migrations/README.md).
 
 `migrate` runs again with every `up`; on a prepared database it changes nothing except the password
-of `strata_api`, which it sets to the current `DB_API_PASSWORD`.
+of `strata_api`, which it sets to the current `DB_API_PASSWORD`. After a change of that password `up`
+also creates `api` again with the new value.
 
 Read its log:
 

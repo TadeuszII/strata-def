@@ -4,8 +4,9 @@
 name: strata-def
 
 services:
-  # API, orchestrator, layers and judge in one process. Scans are kept in the memory of that
-  # process, so there is exactly one Uvicorn worker.
+  # API, orchestrator, layers and judge in one process. Scans are saved in the database, but only
+  # this process knows which of them are running, and its start ends all unfinished ones as failed.
+  # So there is exactly one container with one Uvicorn worker.
   api:
     build:
       context: ../..
@@ -15,7 +16,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    # Only the settings of the API are listed, so no database password reaches it.
+    # Only the settings of the API are listed, so the password of the database owner never reaches
+    # it.
     environment:
       # A name without a value passes the variable on unchanged, also when it is empty. A variable
       # that is not set stays out of the container and the code uses its default.
@@ -30,6 +32,11 @@ services:
       API_HOST: 0.0.0.0
       API_PORT: "8000"
       STRATA_RESOURCES_DIR: /app/resources
+      # The database user made by migrate, which may only read and write scans.
+      DB_HOST: postgres
+      DB_NAME: ${POSTGRES_DB:-strata}
+      DB_USER: strata_api
+      DB_PASSWORD: ${DB_API_PASSWORD:?Set DB_API_PASSWORD in .env}
     # Published only on the loopback address: reachable from this computer alone.
     ports:
       - "127.0.0.1:8000:8000"

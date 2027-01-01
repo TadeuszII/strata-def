@@ -4,8 +4,9 @@ from contextlib import ExitStack
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import URL, Engine, NullPool, create_engine
 from strata_def_aggregator.judges.weights import WeightsJudge
-from strata_def_aggregator.orchestrator import LayerEntry
+from strata_def_aggregator.orchestrator import Judge, LayerEntry
 from strata_def_api.factory import create_app
 from strata_def_api.settings import ApiSettings
 from strata_def_contracts import LayerInput, LayerManifest, LayerResult, Role
@@ -91,32 +92,48 @@ def fake_layer() -> FakeLayerFactory:
 
 
 #### Provides a function that starts test clients of applications built by create_app.
-#### Needs no parameters.
+#### Needs database_url: database of the test, used by every application unless it names another.
 #### Each client is entered as a context manager, so the application's event loop keeps
 #### running between requests (background scans continue) and its lifespan runs; every
 #### client is closed after the test.
 #### Yields the function described below.
 @pytest.fixture
-def make_client() -> Iterator[ClientFactory]:
+def make_client(database_url: URL) -> Iterator[ClientFactory]:
     ## Open clients, closed together after the test.
     with ExitStack() as stack:
         #### Starts a client of an application with the given layers.
         #### Needs layers: layers of the application; scan_settings: scan time budget,
-        #### defaults by default; api_settings: API settings, defaults by default.
-        #### Uses the weights judge with no weights file, so the risk is the mean score.
+        #### defaults by default; api_settings: API settings, defaults by default; judge: the
+        #### judge, by default the weights judge with no weights file, so the risk is the mean
+        #### score; url: address of the database, that of the test by default.
         #### Returns the started TestClient.
         def make(
             layers: list[LayerEntry],
             scan_settings: ScanSettings | None = None,
             api_settings: ApiSettings | None = None,
+            judge: Judge | None = None,
+            url: URL = database_url,
         ) -> TestClient:
             ## Application under test.
             app = create_app(
                 layers=layers,
-                judge=WeightsJudge(),
+                judge=judge or WeightsJudge(),
                 scan_settings=scan_settings or ScanSettings(),
                 api_settings=api_settings or ApiSettings(),
+                database_url=url,
             )
             return stack.enter_context(TestClient(app))
 
         yield make
+
+
+#### Provides an engine for looking into the database of the test.
+#### Needs database_url: database of the test.
+#### Keeps no connections between uses, so none of them outlives the database.
+#### Yields the Engine.
+@pytest.fixture
+def database(database_url: URL) -> Iterator[Engine]:
+    ## Engine with its own connections, independent of the application.
+    engine = create_engine(database_url, poolclass=NullPool)
+    yield engine
+    engine.dispose()

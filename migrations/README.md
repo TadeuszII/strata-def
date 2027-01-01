@@ -40,7 +40,7 @@ There are two database users:
 
 - the owner (`DB_USER`) runs the migrations and grants privileges. It must own the database and have
   `CREATEROLE`; it does not have to be a superuser,
-- `strata_api` is for the API. It can do only what this table lists:
+- `strata_api` is used by the API to save and read scans. It can do only what this table lists:
 
 | Table | Privileges of `strata_api` |
 | --- | --- |

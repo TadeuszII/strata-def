@@ -7,8 +7,12 @@ emulated AWS account on your computer. The templates contain nothing specific to
 > **Before deploying these templates to real AWS:** add the API key and request limit (step C11) and
 > HTTPS on the load balancer. Without them the API is open to the whole internet, unprotected.
 
-> **Until step C9 the API service always has exactly 1 task.** Scans are kept in the memory of the
-> process: with 2 tasks, a scan started in one is unknown to the other.
+> **The API service of this version does not start here until step 9d.** The API needs a database
+> with the tables, but these templates do not give it the `DB_*` settings yet and do not run the
+> migrations. The other stacks work.
+
+> **The API service always has exactly 1 task.** Only the task that runs a scan knows that it is
+> running, and a starting task marks all unfinished scans as failed.
 
 ## Requirements
 
@@ -159,14 +163,15 @@ ECR is a stack of its own because the image must be in the repository before the
 created. The order is network, registry, data, image push, app. The data stack uses the exported
 outputs of the network stack; the application stack uses those of the other three.
 
-**The API does not use the database or the buckets yet.** `app.yaml` only opens the network path from
-the API tasks to the database. The API gets the password in step C9; until then its task definition
-has no secret and its roles give no access to one.
+**The API uses the database, but these templates do not connect it yet.** `app.yaml` only opens the
+network path from the API tasks to the database. The API gets its database settings in step 9d; until
+then its task definition has no secret, its roles give no access to one, and the API stops at the start
+with `DB_USER must be set`. Nothing uses the buckets yet.
 
 A deployment of a new version stops the old task before it starts the new one (0-100 %), so two tasks
-never run at once. The reason is that scans are kept in the memory of the process. The cost is a short
-break and the loss of those scans. After step C9, when scans are in the database, the service returns
-to a normal deployment without a break.
+never run at once. The reason is that a starting task marks all unfinished scans as failed, also those
+of another task. The cost is a short break and the loss of the running scans; finished ones stay in the
+database.
 
 ## Limits of LocalStack
 

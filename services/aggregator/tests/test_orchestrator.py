@@ -1,6 +1,6 @@
 import asyncio
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from strata_def_aggregator.judges.weights import WeightsJudge
 from strata_def_aggregator.orchestrator import LayerEntry, ScanOutcome, run_scan
@@ -410,3 +410,24 @@ def test_run_scan_without_layers_gives_empty_results():
 
     assert outcome.results == []
     assert judge.calls == [[]]
+
+
+#### Checks that the time of the judge is measured with the scan clock in whole milliseconds.
+#### Needs no parameters.
+#### Uses a clock that moves only when the judge works, by 12.9 ms; no layers run.
+#### Returns nothing.
+def test_run_scan_measures_the_judge():
+    ## Current moment of the clock, in a list so that the judge can move it.
+    now = [datetime(2026, 12, 1, tzinfo=UTC)]
+
+    #### Takes 12.9 ms and decides nothing.
+    #### Needs results and clock (unused).
+    #### Returns None.
+    def slow_judge(results: list[LayerResult], clock: Clock) -> Verdict | None:
+        now[0] += timedelta(microseconds=12_900)
+        return None
+
+    ## Outcome of the scan.
+    outcome = asyncio.run(run_scan(_layer_input(), [], slow_judge, clock=lambda: now[0]))
+
+    assert outcome.judge_latency_ms == 12

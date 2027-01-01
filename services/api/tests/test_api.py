@@ -6,6 +6,8 @@ from strata_def_contracts import LayerInput, Origin, Status, Verdict, VerdictVal
 from strata_def_core.ids import new_uuid7
 from strata_def_core.settings import ScanSettings
 
+pytestmark = pytest.mark.db
+
 ## Ordinary public address scanned in the tests.
 URL = "https://example.com/login"
 
