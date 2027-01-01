@@ -78,7 +78,8 @@ Resources:
         - Key: Owner
           Value: !Ref Owner
 
-  # Private subnets: the ECS tasks. Nothing on the internet can open a connection to them.
+  # Private subnets: the ECS tasks and the database. Nothing on the internet can open a connection to
+  # them.
   PrivateSubnetA:
     Type: AWS::EC2::Subnet
     Properties:

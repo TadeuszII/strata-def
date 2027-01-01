@@ -1,0 +1,157 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: strata-def data - S3 buckets for snapshots and evidence, and a PostgreSQL database.
+
+# Uses the exports of the stack strata-def-network. Nothing uses these resources yet: the API has
+# neither the database password nor any access to the buckets.
+
+Parameters:
+  Project:
+    Type: String
+    Default: strata-def
+    Description: Value of the Project tag.
+  Owner:
+    Type: String
+    Default: TadeuszII
+    Description: Value of the Owner tag.
+
+Resources:
+  # A bucket name must be unique in the whole of AWS, not only in this account, so the names of both
+  # buckets end with the account id.
+  SnapshotsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub strata-def-snapshots-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  EvidenceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub strata-def-evidence-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  # User name and generated password of the database. The secret has no Name of its own: AWS keeps the
+  # name of a deleted secret reserved for some time, so creating the stack again would fail.
+  # Punctuation is excluded because RDS rejects some of these characters in a password.
+  DatabaseSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: User name and password of the strata-def database
+      GenerateSecretString:
+        SecretStringTemplate: '{"username": "strata"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  # RDS requires subnets in at least two zones, also for a database that runs in one.
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets of the strata-def database
+      SubnetIds: !Split [",", !ImportValue strata-def-network-PrivateSubnetIds]
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  # No inbound rule here: the only one, from the API tasks, is added by app.yaml. The database opens
+  # no connections itself, so its outbound rule leads only to the loopback address. Without any
+  # outbound rule AWS would add one that allows all traffic.
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Database - only from the API tasks
+      VpcId: !ImportValue strata-def-network-VpcId
+      SecurityGroupEgress:
+        - Description: No outbound traffic
+          IpProtocol: "-1"
+          CidrIp: 127.0.0.1/32
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+  # One zone costs less than two, but a failure of that zone stops the database. When the stack is
+  # deleted or the database is replaced, AWS keeps its data as a snapshot.
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: postgres
+      # Only the major version: AWS chooses the minor one.
+      EngineVersion: "18"
+      DBInstanceClass: db.t4g.micro
+      # Size in GB.
+      AllocatedStorage: "20"
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: strata
+      MasterUsername: strata
+      # CloudFormation reads the password from the secret while it creates the database, so the
+      # template and the stack contain only this reference.
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:password}}"
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      VPCSecurityGroups:
+        - !GetAtt DatabaseSecurityGroup.GroupId
+      PubliclyAccessible: false
+      MultiAZ: false
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+
+Outputs:
+  SnapshotsBucketName:
+    Description: Name of the bucket for page snapshots.
+    Value: !Ref SnapshotsBucket
+  EvidenceBucketName:
+    Description: Name of the bucket for evidence.
+    Value: !Ref EvidenceBucket
+  DatabaseSecretArn:
+    Description: ARN of the secret with the user name and password of the database.
+    Value: !Ref DatabaseSecret
+  DatabaseAddress:
+    Description: Host name of the database.
+    Value: !GetAtt Database.Endpoint.Address
+  DatabasePort:
+    Description: Port of the database.
+    Value: !GetAtt Database.Endpoint.Port
+  DatabaseSecurityGroupId:
+    Description: Id of the security group of the database.
+    Value: !GetAtt DatabaseSecurityGroup.GroupId
+    Export:
+      Name: strata-def-data-DatabaseSecurityGroupId

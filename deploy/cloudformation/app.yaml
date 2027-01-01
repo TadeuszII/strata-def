@@ -1,8 +1,10 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: strata-def application - API on ECS Fargate behind an Application Load Balancer.
 
-# Uses the exports of the stacks strata-def-network and strata-def-registry. The image with the tag
-# ImageTag must already be in the repository.
+# Uses the exports of the stacks strata-def-network, strata-def-registry and strata-def-data. The
+# image with the tag ImageTag must already be in the repository. From the data stack only the
+# security group of the database is used: the network path to the database is open, but the API does
+# not connect to it yet and has no password.
 
 Parameters:
   Project:
@@ -127,13 +129,22 @@ Resources:
         - Key: Owner
           Value: !Ref Owner
 
-  # The inbound rules are resources of their own: LocalStack silently drops rules written inside a
-  # security group. On AWS both forms mean the same.
+  # Each group allows only the traffic it needs. The rules are resources of their own: the groups
+  # refer to each other, which inside the groups would be a circular dependency, and LocalStack
+  # silently drops rules written inside a group.
+  # The one outbound rule inside each group leads only to the loopback address, so it allows nothing.
+  # It is there because AWS gives a group without such a rule a default one that allows all outbound
+  # traffic, and separate outbound rules do not remove that default.
+  # DNS needs no rule: security groups do not filter queries to the DNS server built into the VPC.
   LoadBalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupDescription: Load balancer - HTTP from the internet
       VpcId: !ImportValue strata-def-network-VpcId
+      SecurityGroupEgress:
+        - Description: Replaces the default rule that allows all traffic
+          IpProtocol: "-1"
+          CidrIp: 127.0.0.1/32
       Tags:
         - Key: Project
           Value: !Ref Project
@@ -145,6 +156,10 @@ Resources:
     Properties:
       GroupDescription: API tasks - only from the load balancer
       VpcId: !ImportValue strata-def-network-VpcId
+      SecurityGroupEgress:
+        - Description: Replaces the default rule that allows all traffic
+          IpProtocol: "-1"
+          CidrIp: 127.0.0.1/32
       Tags:
         - Key: Project
           Value: !Ref Project
@@ -161,6 +176,17 @@ Resources:
       ToPort: 80
       CidrIp: 0.0.0.0/0
 
+  # The health check uses the same port as the requests.
+  LoadBalancerToApiEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !GetAtt LoadBalancerSecurityGroup.GroupId
+      Description: API port of the API tasks
+      IpProtocol: tcp
+      FromPort: 8000
+      ToPort: 8000
+      DestinationSecurityGroupId: !GetAtt ApiSecurityGroup.GroupId
+
   ApiIngress:
     Type: AWS::EC2::SecurityGroupIngress
     Properties:
@@ -170,6 +196,39 @@ Resources:
       FromPort: 8000
       ToPort: 8000
       SourceSecurityGroupId: !GetAtt LoadBalancerSecurityGroup.GroupId
+
+  # ECR and CloudWatch have public addresses, which the tasks reach through the NAT gateway.
+  ApiToHttpsEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !GetAtt ApiSecurityGroup.GroupId
+      Description: HTTPS to anywhere
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      CidrIp: 0.0.0.0/0
+
+  ApiToDatabaseEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !GetAtt ApiSecurityGroup.GroupId
+      Description: PostgreSQL port of the database
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      DestinationSecurityGroupId: !ImportValue strata-def-data-DatabaseSecurityGroupId
+
+  # The only inbound rule of the database group. It is here, not in data.yaml, because it needs the
+  # API group, and this stack is created after the data stack.
+  DatabaseIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !ImportValue strata-def-data-DatabaseSecurityGroupId
+      Description: PostgreSQL port from the API tasks
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      SourceSecurityGroupId: !GetAtt ApiSecurityGroup.GroupId
 
   LoadBalancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer

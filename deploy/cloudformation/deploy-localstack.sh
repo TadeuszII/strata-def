@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the three strata-def stacks to a clean LocalStack. Everything specific to LocalStack is
+# Deploys the four strata-def stacks to a clean LocalStack. Everything specific to LocalStack is
 # here; the templates work unchanged on real AWS. Usage and requirements: README.md in this folder.
 set -euo pipefail
 
@@ -75,6 +75,7 @@ push_image() {
 require_clean_localstack
 create_stack network
 create_stack registry
+create_stack data
 push_image
 create_stack app "ImageTag=$IMAGE_TAG"
 # LocalStack serves every load balancer on its gateway port, not on the listener port 80.
