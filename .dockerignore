@@ -14,6 +14,9 @@
 # Shared reference lists read at run time.
 !resources/
 
+# Database migrations, run by the command strata_def_core.db.migrate.
+!migrations/
+
 # Caches, environments and secrets inside the allowed folders stay out.
 **/__pycache__
 **/.pytest_cache

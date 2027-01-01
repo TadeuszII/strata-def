@@ -34,11 +34,11 @@ DB_DRIVER = "postgresql+psycopg"
 def load_database_url() -> URL:
     return URL.create(
         DB_DRIVER,
-        username=_read_required(DB_USER_ENV),
-        password=_read_required(DB_PASSWORD_ENV),
-        host=_read_required(DB_HOST_ENV),
+        username=read_required(DB_USER_ENV),
+        password=read_required(DB_PASSWORD_ENV),
+        host=read_required(DB_HOST_ENV),
         port=_read_port(),
-        database=_read_required(DB_NAME_ENV),
+        database=read_required(DB_NAME_ENV),
     )
 
 
@@ -47,7 +47,7 @@ def load_database_url() -> URL:
 #### Treats a value made only of spaces as empty; raises ValueError with the name when there is
 #### no value.
 #### Returns the value unchanged, because spaces may belong to a password.
-def _read_required(name: str) -> str:
+def read_required(name: str) -> str:
     ## Text of the variable, "" when it is not set.
     value = os.environ.get(name, "")
     ### The variable is missing or empty: report its name.

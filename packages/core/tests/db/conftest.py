@@ -393,3 +393,11 @@ class Rows:
 @pytest.fixture
 def rows(session: Session) -> Rows:
     return Rows(session)
+
+
+#### Gives the class that writes test rows, for a test that opens its own session.
+#### Needs no parameters.
+#### Returns the class Rows.
+@pytest.fixture
+def rows_class() -> type[Rows]:
+    return Rows

@@ -5,7 +5,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "strata-def-aggregator",
     "strata-def-contracts",
-    "strata-def-core",
+    "strata-def-core[db]",
     "strata-def-layer-url-brand",
     "strata-def-layer-url-lexical",
     "fastapi>=0.115",

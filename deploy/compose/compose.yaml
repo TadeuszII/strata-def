@@ -1,4 +1,4 @@
-# Local system: the API with its layers and an empty PostgreSQL database.
+# Local system: the API with its layers and a PostgreSQL database prepared by the migrate service.
 # Run from the repository root:
 #   docker compose -f deploy/compose/compose.yaml --env-file .env up --build -d
 name: strata-def
@@ -11,7 +11,11 @@ services:
       context: ../..
       dockerfile: deploy/docker/app.Dockerfile
     image: strata-def-app
-    # Only the settings of the API are listed, so the database password never reaches it.
+    # The API starts only after the database has been prepared successfully.
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Only the settings of the API are listed, so no database password reaches it.
     environment:
       # A name without a value passes the variable on unchanged, also when it is empty. A variable
       # that is not set stays out of the container and the code uses its default.
@@ -50,7 +54,36 @@ services:
       retries: 5
       start_period: 10s
 
-  # Empty database, reachable only from the compose network: no port is published.
+  # Runs once and exits: applies the migrations and sets up the database user of the API.
+  migrate:
+    image: strata-def-app
+    # The image is built by the api service and exists in no registry, so it is never downloaded.
+    pull_policy: never
+    command: ["/app/.venv/bin/python", "-m", "strata_def_core.db.migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      # Owner of the database, with the same values as in the postgres service.
+      DB_NAME: ${POSTGRES_DB:-strata}
+      DB_USER: ${POSTGRES_USER:-strata}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # Password for the user strata_api; there is no default.
+      DB_API_PASSWORD: ${DB_API_PASSWORD:?Set DB_API_PASSWORD in .env}
+    restart: "no"
+    # The same restrictions as in the api service.
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+
+  # Database with the tables made by migrate, reachable only from the compose network: no port is
+  # published.
   postgres:
     image: postgres:18
     environment:
