@@ -3,7 +3,7 @@ import uuid
 import pytest
 from strata_def_api.settings import ApiSettings
 from strata_def_contracts import LayerInput, Origin, Status, Verdict, VerdictValue
-from strata_def_core.ids import new_scan_id
+from strata_def_core.ids import new_uuid7
 from strata_def_core.settings import ScanSettings
 
 ## Ordinary public address scanned in the tests.
@@ -321,7 +321,7 @@ def test_get_scan_unknown_id_returns_404(fake_layer, make_client):
     client = make_client([fake_layer()])
 
     ## Answer of GET /scan/{id} for an id never issued.
-    response = client.get(f"/scan/{new_scan_id()}")
+    response = client.get(f"/scan/{new_uuid7()}")
 
     assert response.status_code == 404
 

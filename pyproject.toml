@@ -41,6 +41,8 @@ dev = [
     "import-linter>=2.1",
     "pytest>=9.0",
     "ruff>=0.15",
+    "strata-def-core[db]",
+    "testcontainers>=4.16",
 ]
 
 [tool.ruff]
@@ -58,6 +60,7 @@ ignore = ["E265", "E266"]
 [tool.pytest.ini_options]
 testpaths = ["packages", "layers", "services", "tests"]
 addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
+markers = ["db: needs a PostgreSQL server (Docker or TEST_DATABASE_URL)"]
 
 # Layer independence checked automatically by `uv run lint-imports`.
 [tool.importlinter]
@@ -145,4 +148,20 @@ forbidden_modules = [
     "layer_template",
     "url_brand",
     "url_lexical",
+]
+
+# Only services read and write the database; a layer gets everything from its input.
+[[tool.importlinter.contracts]]
+name = "Layers do not use the database"
+type = "forbidden"
+source_modules = [
+    "layer_template",
+    "url_brand",
+    "url_lexical",
+]
+forbidden_modules = [
+    "strata_def_core.db",
+    "sqlalchemy",
+    "psycopg",
+    "alembic",
 ]

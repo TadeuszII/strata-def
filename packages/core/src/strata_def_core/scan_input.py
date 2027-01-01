@@ -5,7 +5,7 @@ from datetime import timedelta
 from strata_def_contracts import LayerInput, Mode, Origin, Target
 from strata_def_features import parse_url
 
-from strata_def_core.ids import new_scan_id
+from strata_def_core.ids import new_uuid7
 from strata_def_core.layer_runtime import Clock, utc_now
 from strata_def_core.resources import load_platforms
 from strata_def_core.settings import ScanSettings
@@ -43,7 +43,7 @@ def build_layer_input(
     ## Moment the scan was created.
     created_at = clock()
     return LayerInput(
-        scan_id=new_scan_id(),
+        scan_id=new_uuid7(),
         depth=0,
         mode=Mode.LIVE,
         origin=origin,

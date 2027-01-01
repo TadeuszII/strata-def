@@ -7,6 +7,14 @@ dependencies = [
     "strata-def-features",
 ]
 
+# Database access for the services; layers use the package without this extra.
+[project.optional-dependencies]
+db = [
+    "alembic>=1.20",
+    "psycopg[binary]>=3.3",
+    "sqlalchemy>=2.1,<3",
+]
+
 [tool.uv.sources]
 strata-def-contracts = { workspace = true }
 strata-def-features = { git = "https://github.com/TadeuszII/strata-def-ml-tum", tag = "features-v0.1.0" }

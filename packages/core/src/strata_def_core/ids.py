@@ -15,12 +15,12 @@ _VERSION = 0x7
 _VARIANT_RFC = 0b10
 
 
-#### Creates a new scan id: a UUID version 7 as defined by RFC 9562.
+#### Creates a new id for a scan or a database row: a UUID version 7 as defined by RFC 9562.
 #### Needs the system clock and the operating system's random source.
 #### Puts the Unix time in milliseconds into the top 48 bits, then the version 7, 12 random
 #### bits, the RFC variant and 62 random bits; ids created in later milliseconds sort higher.
 #### Returns the uuid.UUID.
-def new_scan_id() -> uuid.UUID:
+def new_uuid7() -> uuid.UUID:
     ## Current Unix time in whole milliseconds, kept to 48 bits.
     unix_ms = (time.time_ns() // 1_000_000) & ((1 << 48) - 1)
     ## 80 random bits; the lower 74 are shared out between rand_a and rand_b.
