@@ -1,6 +1,13 @@
 from typing import Annotated, Self
 
-from pydantic import UUID7, AwareDatetime, Field, StringConstraints, model_validator
+from pydantic import (
+    UUID7,
+    AwareDatetime,
+    BeforeValidator,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from strata_def_contracts.common import (
     CONTRACT_VERSION,
@@ -10,16 +17,25 @@ from strata_def_contracts.common import (
     ContractModel,
     ContractVersion,
     Effect,
+    ErrorText,
     LayerId,
     ReasonCode,
     ResultSource,
     SemVer,
     SkipReason,
     Status,
+    Text,
+    check_integer_range,
 )
 
 ## Value of a feature: a number, a flag or a short text, never a list or a dict.
-FeatureValue = bool | int | float | Annotated[str, StringConstraints(max_length=MAX_FEATURE_TEXT)]
+FeatureValue = Annotated[
+    bool | int | float | Annotated[Text, StringConstraints(max_length=MAX_FEATURE_TEXT)],
+    BeforeValidator(check_integer_range),
+]
+
+## Value of a reason parameter: a number, a flag or a text.
+ParamValue = Annotated[bool | int | float | Text, BeforeValidator(check_integer_range)]
 
 ## Skip reasons written by the aggregator on behalf of a layer that did not run.
 _AGGREGATOR_SKIP_REASONS = frozenset({SkipReason.DISABLED, SkipReason.DEPENDENCY_FAILED})
@@ -35,10 +51,10 @@ class Reason(ContractModel):
     ## Whether the reason raises or lowers the risk.
     effect: Effect
     ## Concrete values behind the reason, e.g. brand, edit distance, domain age.
-    params: dict[str, bool | int | float | str] = Field(default_factory=dict)
+    params: dict[Text, ParamValue] = Field(default_factory=dict)
     ## English sentence for logs, the admin panel and the JEV judge; the extension builds
     ## its own PL/LT/EN sentence from code and params.
-    text: str
+    text: Text
 
 
 ##### Output of one layer for one scan: status, raw score, reasons and a flat feature summary.
@@ -52,7 +68,7 @@ class LayerResult(ContractModel):
     ## Version of that layer in SemVer form.
     layer_version: SemVer
     ## Versions of artifacts used, e.g. {"model": "url-model-v1", "brands": "a3f9c1"}.
-    artifact_versions: dict[str, str] = Field(default_factory=dict)
+    artifact_versions: dict[Text, Text] = Field(default_factory=dict)
     ## Who wrote the result: the layer, or the aggregator as a substitute.
     source: ResultSource
     ## Outcome of the layer.
@@ -64,15 +80,15 @@ class LayerResult(ContractModel):
     ## Explanations of the score, at most MAX_REASONS.
     reasons: list[Reason] = Field(default_factory=list, max_length=MAX_REASONS)
     ## Flat summary of the layer's features, at most MAX_FEATURES entries.
-    features: dict[str, FeatureValue] = Field(default_factory=dict, max_length=MAX_FEATURES)
+    features: dict[Text, FeatureValue] = Field(default_factory=dict, max_length=MAX_FEATURES)
     ## Full final address found by the Scraper; None for other layers.
-    final_url: str | None = None
+    final_url: Text | None = None
     ## Data produced by a collector layer, e.g. {"snapshot_id": "..."}.
-    produced: dict[str, str] | None = None
+    produced: dict[Text, Text] | None = None
     ## Reference to raw data gathered by the layer, for replay and audit.
-    evidence: str | None = None
+    evidence: Text | None = None
     ## Error details for logs and the admin panel; set only when status is "error".
-    error: str | None = None
+    error: ErrorText | None = None
     ## Whether the result arrived after the verdict was given.
     late: bool = False
     ## Whether the result was computed without part of the data.

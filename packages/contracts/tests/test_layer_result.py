@@ -1,4 +1,6 @@
 import json
+import math
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -11,6 +13,46 @@ from strata_def_contracts import (
     Reason,
     Status,
 )
+
+
+#### Builds the reasons field with one reason.
+#### Needs text: sentence of the reason; params: its concrete values, none by default.
+#### Returns a dict with the reasons field of a layer result.
+def _reason_fields(text: str = "", params: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {
+        "reasons": [
+            {
+                "code": "url_brand.typosquat",
+                "effect": "raises",
+                "params": params or {},
+                "text": text,
+            }
+        ]
+    }
+
+
+## Every place of a layer result that holds free text, by name; each function puts a given text
+## there and returns the changed fields.
+TEXT_PLACES: dict[str, Callable[[str], dict[str, Any]]] = {
+    "reason_text": lambda text: _reason_fields(text=text),
+    "params_key": lambda text: _reason_fields(params={text: 1}),
+    "params_value": lambda text: _reason_fields(params={"name": text}),
+    "features_key": lambda text: {"features": {text: 1}},
+    "features_value": lambda text: {"features": {"name": text}},
+    "artifact_versions_key": lambda text: {"artifact_versions": {text: "v1"}},
+    "artifact_versions_value": lambda text: {"artifact_versions": {"model": text}},
+    "produced_key": lambda text: {"produced": {text: "id"}},
+    "produced_value": lambda text: {"produced": {"snapshot_id": text}},
+    "final_url": lambda text: {"final_url": text},
+    "evidence": lambda text: {"evidence": text},
+}
+
+## Places of a layer result that hold numbers of any size, by name; each function puts a given
+## number there and returns the changed fields.
+NUMBER_PLACES: dict[str, Callable[[float], dict[str, Any]]] = {
+    "features": lambda number: {"features": {"name": number}},
+    "params": lambda number: _reason_fields(params={"name": number}),
+}
 
 
 #### Builds a result without a score from the layer result example.
@@ -397,3 +439,182 @@ def test_layer_result_json_round_trip(layer_result_example: dict[str, Any]):
     result = LayerResult.model_validate(layer_result_example)
 
     assert LayerResult.model_validate_json(result.model_dump_json()) == result
+
+
+#### Checks that U+0000 and unpaired surrogates are rejected in every free text of a result.
+#### Needs layer_result_example: example dict fixture; fields: function putting a text in one
+#### place of the result; text: rejected text (both parametrized).
+#### Expects a ValidationError that names the characters.
+#### Returns nothing.
+@pytest.mark.parametrize("text", ["a\x00b", "a\ud800b", "a\udfff"])
+@pytest.mark.parametrize("fields", TEXT_PLACES.values(), ids=TEXT_PLACES.keys())
+def test_layer_result_rejects_unstorable_text(
+    layer_result_example: dict[str, Any], fields: Callable[[str], dict[str, Any]], text: str
+):
+    with pytest.raises(ValidationError, match=r"must not contain U\+0000 or an unpaired surrogate"):
+        LayerResult.model_validate({**layer_result_example, **fields(text)})
+
+
+#### Checks that every free text of a result accepts ordinary texts and keeps them unchanged.
+#### Needs layer_result_example: example dict fixture; fields: function putting a text in one
+#### place of the result; text: accepted text (both parametrized).
+#### Returns nothing.
+@pytest.mark.parametrize("text", ["plain", "", "zażółć gęślą jaźń", "😀", "line\nnext\tcell"])
+@pytest.mark.parametrize("fields", TEXT_PLACES.values(), ids=TEXT_PLACES.keys())
+def test_layer_result_accepts_ordinary_text(
+    layer_result_example: dict[str, Any], fields: Callable[[str], dict[str, Any]], text: str
+):
+    ## Fields of the result holding the text.
+    given = fields(text)
+
+    ## Validated layer result.
+    result = LayerResult.model_validate({**layer_result_example, **given})
+
+    assert result.model_dump(mode="json", include=set(given)) == given
+
+
+#### Checks that NaN and infinity are rejected in features and in params of a reason.
+#### Needs layer_result_example: example dict fixture; fields: function putting a number in one
+#### place of the result; number: rejected number (both parametrized).
+#### Returns nothing.
+@pytest.mark.parametrize("number", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("fields", NUMBER_PLACES.values(), ids=NUMBER_PLACES.keys())
+def test_layer_result_rejects_non_finite_number(
+    layer_result_example: dict[str, Any], fields: Callable[[float], dict[str, Any]], number: float
+):
+    with pytest.raises(ValidationError, match="finite number"):
+        LayerResult.model_validate({**layer_result_example, **fields(number)})
+
+
+#### Checks that features and params of a reason accept finite numbers unchanged.
+#### Needs layer_result_example: example dict fixture; fields: function putting a number in one
+#### place of the result; number: accepted number (both parametrized).
+#### Returns nothing.
+@pytest.mark.parametrize("number", [0, -0.5, 7, 0.92])
+@pytest.mark.parametrize("fields", NUMBER_PLACES.values(), ids=NUMBER_PLACES.keys())
+def test_layer_result_accepts_finite_number(
+    layer_result_example: dict[str, Any], fields: Callable[[float], dict[str, Any]], number: float
+):
+    ## Fields of the result holding the number.
+    given = fields(number)
+
+    ## Validated layer result.
+    result = LayerResult.model_validate({**layer_result_example, **given})
+
+    assert result.model_dump(mode="json", include=set(given)) == given
+
+
+#### Checks that features and params of a reason accept whole numbers up to both 64-bit limits.
+#### Needs layer_result_example: example dict fixture; fields: function putting a number in one
+#### place of the result; number: accepted number (both parametrized).
+#### Returns nothing.
+@pytest.mark.parametrize("number", [-(2**63), 2**63 - 1])
+@pytest.mark.parametrize("fields", NUMBER_PLACES.values(), ids=NUMBER_PLACES.keys())
+def test_layer_result_accepts_64_bit_limits(
+    layer_result_example: dict[str, Any], fields: Callable[[float], dict[str, Any]], number: int
+):
+    ## Fields of the result holding the number.
+    given = fields(number)
+
+    ## Validated layer result.
+    result = LayerResult.model_validate({**layer_result_example, **given})
+
+    # Compared as text, because a float equal to the number would pass a comparison of values.
+    assert str(result.model_dump(mode="json", include=set(given))) == str(given)
+
+
+#### Checks that whole numbers outside the 64-bit range are rejected, not turned into floats.
+#### Needs layer_result_example: example dict fixture; fields: function putting a number in one
+#### place of the result; number: rejected number (both parametrized).
+#### Gives the number both as a Python value and in a JSON message.
+#### Returns nothing.
+@pytest.mark.parametrize("number", [-(2**63) - 1, 2**63])
+@pytest.mark.parametrize("fields", NUMBER_PLACES.values(), ids=NUMBER_PLACES.keys())
+def test_layer_result_rejects_integer_outside_64_bits(
+    layer_result_example: dict[str, Any], fields: Callable[[float], dict[str, Any]], number: int
+):
+    ## Result with the number.
+    payload = {**layer_result_example, **fields(number)}
+
+    with pytest.raises(ValidationError, match="64-bit"):
+        LayerResult.model_validate(payload)
+    with pytest.raises(ValidationError, match="64-bit"):
+        LayerResult.model_validate_json(json.dumps(payload))
+
+
+#### Checks that flags and floats keep their type, also a float beyond the 64-bit range.
+#### Needs layer_result_example: example dict fixture; fields: function putting a value in one
+#### place of the result; value: accepted value (both parametrized).
+#### Returns nothing.
+@pytest.mark.parametrize("value", [True, False, 2.0, 1e300])
+@pytest.mark.parametrize("fields", NUMBER_PLACES.values(), ids=NUMBER_PLACES.keys())
+def test_layer_result_keeps_flags_and_floats(
+    layer_result_example: dict[str, Any], fields: Callable[[float], dict[str, Any]], value: float
+):
+    ## Fields of the result holding the value.
+    given = fields(value)
+
+    ## Validated layer result.
+    result = LayerResult.model_validate({**layer_result_example, **given})
+
+    # Compared as text, because True == 1 and 2.0 == 2.
+    assert str(result.model_dump(mode="json", include=set(given))) == str(given)
+
+
+#### Checks that a reason changed after it was created is checked again by the result.
+#### Needs layer_result_example: example dict fixture; value: unstorable value written to params
+#### of a finished reason (parametrized).
+#### Returns nothing.
+@pytest.mark.parametrize("value", [math.nan, "a\x00b", "a\ud800b"])
+def test_layer_result_rejects_reason_changed_to_unstorable_value(
+    layer_result_example: dict[str, Any], value: float | str
+):
+    ## Valid reason, changed below.
+    reason = Reason.model_validate(layer_result_example["reasons"][0])
+    reason.params["x"] = value
+
+    with pytest.raises(ValidationError, match=r"params\.x"):
+        LayerResult.model_validate({**layer_result_example, "reasons": [reason]})
+
+
+#### Checks that a reason changed to a correct value is accepted with that value.
+#### Needs layer_result_example: example dict fixture.
+#### Returns nothing.
+def test_layer_result_accepts_reason_changed_to_correct_value(
+    layer_result_example: dict[str, Any],
+):
+    ## Valid reason, changed below.
+    reason = Reason.model_validate(layer_result_example["reasons"][0])
+    reason.params["x"] = 7
+
+    ## Validated layer result.
+    result = LayerResult.model_validate({**layer_result_example, "reasons": [reason]})
+
+    assert result.reasons == [reason]
+    assert result.reasons[0].params["x"] == 7
+
+
+#### Checks that error details are never rejected for their characters: the ones that cannot be
+#### stored become visible text and everything else stays unchanged.
+#### Needs layer_result_example: example dict fixture; error: given details; expected: details
+#### in the result (both parametrized).
+#### Returns nothing.
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        ("a\x00b", r"a\x00b"),
+        ("a\ud800b\udfff", r"a\ud800b\udfff"),
+        ("zażółć 😀\n\t\\x00", "zażółć 😀\n\t\\x00"),
+        ("", ""),
+        (None, None),
+    ],
+)
+def test_layer_result_makes_error_details_storable(
+    layer_result_example: dict[str, Any], error: str | None, expected: str | None
+):
+    ## Validated error result.
+    result = LayerResult.model_validate(
+        _without_score(layer_result_example, status="error", error=error)
+    )
+
+    assert result.error == expected

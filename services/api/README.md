@@ -49,6 +49,10 @@ In docker-compose they are already set; see [deploy/compose](../../deploy/compos
   not a UUID, `503` when the database does not work; a verdict is never given then.
 - `GET /health` — `{"status": "ok"}`. It does not ask the database.
 
+A `422` for a refused address has a text in `detail`. A `422` for a request of a wrong form (invalid
+JSON, a missing or wrong field, an id that is not a UUID) has a list of errors there, each with only
+`type`, `loc` and `msg`; the sent value is never repeated.
+
 After a `503` the API works again as soon as the database does, without a restart.
 
 ## Example requests

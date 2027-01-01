@@ -1,6 +1,8 @@
 import asyncio
-from collections.abc import Iterator
+import math
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from strata_def_contracts import (
@@ -428,3 +430,97 @@ def test_run_layer_turns_foreign_reason_prefix_into_error_result():
     assert result.error is not None
     assert result.error.startswith("ValidationError:")
     assert "url_test." in result.error
+
+
+#### Builds a reason of the test layer inside the assessment.
+#### Needs fields: text and params of the reason; text is "hit" by default.
+#### Returns the Reason; the contract may refuse the fields with a ValidationError.
+def _reason(**fields: Any) -> Reason:
+    return Reason(**{"code": "url_test.hit", "effect": Effect.RAISES, "text": "hit", **fields})
+
+
+#### Builds a valid reason of the test layer and then writes NaN to its params.
+#### Needs nothing.
+#### Returns the changed Reason.
+def _reason_changed_to_nan() -> Reason:
+    ## Valid reason, changed below.
+    reason = _reason()
+    reason.params["x"] = math.nan
+    return reason
+
+
+#### Checks that a value the database cannot store makes the layer fail with a description.
+#### Needs make_outcome: function building the outcome with the value, called inside the
+#### assessment (parametrized).
+#### Returns nothing.
+@pytest.mark.parametrize(
+    "make_outcome",
+    [
+        pytest.param(lambda: LayerOutcome(80.0, features={"x": math.nan}), id="nan_feature"),
+        pytest.param(lambda: LayerOutcome(80.0, features={"x": math.inf}), id="inf_feature"),
+        pytest.param(lambda: LayerOutcome(80.0, features={"x": "a\x00"}), id="nul_feature_value"),
+        pytest.param(lambda: LayerOutcome(80.0, features={"a\x00": 1}), id="nul_feature_key"),
+        pytest.param(lambda: LayerOutcome(80.0, [_reason(params={"x": math.nan})]), id="nan_param"),
+        pytest.param(
+            lambda: LayerOutcome(80.0, [_reason(params={"x": -math.inf})]), id="inf_param"
+        ),
+        pytest.param(
+            lambda: LayerOutcome(80.0, [_reason(params={"x": "a\x00"})]), id="nul_param_value"
+        ),
+        pytest.param(
+            lambda: LayerOutcome(80.0, [_reason(params={"a\x00": 1})]), id="nul_param_key"
+        ),
+        pytest.param(lambda: LayerOutcome(80.0, [_reason(text="a\x00")]), id="nul_reason_text"),
+        pytest.param(lambda: LayerOutcome(80.0, [_reason_changed_to_nan()]), id="changed_reason"),
+        pytest.param(
+            lambda: LayerOutcome(80.0, artifact_versions={"model": "a\x00"}),
+            id="nul_artifact_version",
+        ),
+        pytest.param(
+            lambda: LayerOutcome(80.0, artifact_versions={"a\x00": "v1"}), id="nul_artifact_name"
+        ),
+        pytest.param(lambda: LayerOutcome(80.0, produced={"x": "a\x00"}), id="nul_produced_value"),
+        pytest.param(lambda: LayerOutcome(80.0, produced={"a\x00": "x"}), id="nul_produced_key"),
+        pytest.param(lambda: LayerOutcome(80.0, final_url="a\x00"), id="nul_final_url"),
+        pytest.param(lambda: LayerOutcome(80.0, evidence="a\x00"), id="nul_evidence"),
+    ],
+)
+def test_run_layer_turns_unstorable_value_into_error_result(
+    make_outcome: Callable[[], LayerOutcome],
+):
+    #### Builds the outcome the way a layer does.
+    #### Needs layer_input: input of the scan (unused).
+    #### Returns the LayerOutcome.
+    async def assess(layer_input: LayerInput) -> LayerOutcome:
+        return make_outcome()
+
+    ## Result of the layer.
+    result = _run(_manifest(), assess, _layer_input(), _fake_clock(STARTED_AT, FINISHED_AT))
+
+    assert result is not None
+    assert result.status is Status.ERROR
+    assert result.score is None
+    assert result.error is not None
+    assert result.error.startswith("ValidationError: ")
+    assert "\x00" not in result.error
+
+
+#### Checks that an exception with U+0000 in its message keeps its name and message.
+#### Needs no parameters.
+#### Returns nothing.
+def test_run_layer_keeps_exception_message_with_nul():
+    #### Fails with a message taken from a page.
+    #### Needs layer_input: input of the scan (unused).
+    #### Raises RuntimeError at once.
+    #### Returns nothing.
+    async def failing(layer_input: LayerInput) -> LayerOutcome:
+        ### Always: simulate a failure inside the layer.
+        raise RuntimeError("bad title: a\x00b")
+
+    ## Result of the layer.
+    result = _run(_manifest(), failing, _layer_input(), _fake_clock(STARTED_AT, FINISHED_AT))
+
+    assert result is not None
+    assert result.status is Status.ERROR
+    assert result.score is None
+    assert result.error == r"RuntimeError: bad title: a\x00b"

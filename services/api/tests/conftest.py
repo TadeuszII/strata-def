@@ -46,7 +46,8 @@ def fake_layer() -> FakeLayerFactory:
     #### Needs layer_id: id of the layer; score: score it returns; delay: seconds it works;
     #### error: exception it raises after the delay, or None; calls: list to which each
     #### received input is added, or None; linger_s: seconds the layer keeps working after
-    #### it is cancelled, simulating a layer slow to stop.
+    #### it is cancelled, simulating a layer slow to stop; make_outcome: function called inside
+    #### the layer to build its outcome, or None to return the score alone.
     #### Returns the LayerEntry.
     def make(
         layer_id: str = "fake",
@@ -55,15 +56,16 @@ def fake_layer() -> FakeLayerFactory:
         error: Exception | None = None,
         calls: list[LayerInput] | None = None,
         linger_s: float = 0.0,
+        make_outcome: Callable[[], LayerOutcome] | None = None,
     ) -> LayerEntry:
         ## Manifest of the fake layer.
         manifest = _manifest(layer_id)
 
-        #### Waits, then returns the fixed score or raises the given error.
+        #### Waits, then returns the fixed score or the built outcome, or raises the given error.
         #### Needs layer_input: input of the scan.
         #### Records the input and sleeps for delay; on cancellation sleeps linger_s more
         #### before letting the cancellation through.
-        #### Returns the LayerOutcome with the fixed score.
+        #### Returns the LayerOutcome.
         async def assess(layer_input: LayerInput) -> LayerOutcome:
             ### A call list was given: record the input.
             if calls is not None:
@@ -78,6 +80,9 @@ def fake_layer() -> FakeLayerFactory:
             ### An error was given: fail the way a broken layer would.
             if error is not None:
                 raise error
+            ### The outcome is built by the test: return it.
+            if make_outcome is not None:
+                return make_outcome()
             return LayerOutcome(score=score)
 
         #### Runs the fake layer through the shared runtime.

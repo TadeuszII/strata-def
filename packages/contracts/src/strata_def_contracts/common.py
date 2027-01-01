@@ -2,7 +2,7 @@ import re
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, StringConstraints
 
 ## Version of the contract written by this package; "major.minor".
 CONTRACT_VERSION = "1.0"
@@ -15,6 +15,12 @@ MAX_FEATURES = 50
 
 ## Maximum length, in characters, of a text value in the features summary.
 MAX_FEATURE_TEXT = 256
+
+## Smallest whole number allowed in features and params (signed 64-bit).
+MIN_INTEGER = -(2**63)
+
+## Largest whole number allowed in features and params (signed 64-bit).
+MAX_INTEGER = 2**63 - 1
 
 ## Maximum size, in bytes, of one serialized message on the queue (64 KiB).
 MAX_MESSAGE_BYTES = 64 * 1024
@@ -30,6 +36,9 @@ SEMVER_PATTERN = r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$"
 
 ## Compiled pattern of a contract version "major.minor"; group 1 is the major part.
 _CONTRACT_VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+
+## Compiled pattern of one character PostgreSQL cannot store: U+0000 or an unpaired surrogate.
+_UNSTORABLE_CHARACTER_RE = re.compile(r"[\x00\ud800-\udfff]")
 
 
 ##### Part of the system a layer belongs to: I (URL only), IIa (technical details of the site)
@@ -166,6 +175,49 @@ def check_contract_version(value: str) -> str:
     return value
 
 
+#### Checks that PostgreSQL can store a text.
+#### Needs value: any text.
+#### PostgreSQL stores neither U+0000 nor an unpaired surrogate, so one such text would undo the
+#### save of a whole scan. The message leaves the text itself out.
+#### Returns the unchanged value.
+def _check_storable_text(value: str) -> str:
+    ### The text contains a character that cannot be stored: reject it.
+    if _UNSTORABLE_CHARACTER_RE.search(value):
+        raise ValueError("text must not contain U+0000 or an unpaired surrogate")
+    return value
+
+
+#### Checks that a whole number fits in 64 bits with a sign.
+#### Needs value: the raw value of a field, before validation.
+#### Runs before the type of the value is chosen, because pydantic would otherwise turn a number
+#### outside the range into a float. The message leaves the number out. A flag is always in range.
+#### Returns the unchanged value.
+def check_integer_range(value: object) -> object:
+    ### A whole number outside the range: reject it.
+    if isinstance(value, int) and not MIN_INTEGER <= value <= MAX_INTEGER:
+        raise ValueError("whole number must fit in the signed 64-bit range")
+    return value
+
+
+#### Replaces the characters PostgreSQL cannot store with their visible notation.
+#### Needs value: the raw value of a field, before validation.
+#### Writes U+0000 as the four characters \x00 and an unpaired surrogate as e.g. \ud800.
+#### Returns the changed text, or a value that is not a text unchanged.
+def _show_unstorable_characters(value: object) -> object:
+    ### Not a text, e.g. None: leave it to the validation of the field.
+    if not isinstance(value, str):
+        return value
+    # ascii() gives the notation in quotes, which the slice removes.
+    return _UNSTORABLE_CHARACTER_RE.sub(lambda match: ascii(match.group())[1:-1], value)
+
+
+## Free text field type: any text without U+0000 and unpaired surrogates.
+Text = Annotated[str, AfterValidator(_check_storable_text)]
+
+## Error details field type: a text in which characters that cannot be stored are made visible
+## instead of being rejected, so the cause of an error is never lost.
+ErrorText = Annotated[str, BeforeValidator(_show_unstorable_characters)]
+
 ## Contract version field type: "major.minor" with the supported major version.
 ContractVersion = Annotated[str, AfterValidator(check_contract_version)]
 
@@ -179,9 +231,11 @@ ReasonCode = Annotated[str, StringConstraints(pattern=REASON_CODE_PATTERN)]
 SemVer = Annotated[str, StringConstraints(pattern=SEMVER_PATTERN)]
 
 
-##### Base of every contract model; rejects unknown fields when an object is created.
+##### Base of every contract model; rejects unknown fields when an object is created, and NaN and
+##### infinity in every number.
 ##### Messages from other parts of the system are read with
 ##### model_validate_json(data, extra="ignore"), which ignores unknown fields at every level.
 class ContractModel(BaseModel):
-    ## Shared model configuration: unknown fields are an error.
-    model_config = ConfigDict(extra="forbid")
+    ## Shared model configuration: unknown fields, NaN and infinity are errors, and a contract
+    ## object placed in another one is checked again, because it may have changed since.
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False, revalidate_instances="always")

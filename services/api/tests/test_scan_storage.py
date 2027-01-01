@@ -1,11 +1,14 @@
 import logging
+import math
 import os
 import secrets
 import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -14,9 +17,10 @@ from sqlalchemy import URL, Engine, create_engine, func, select, text
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 from strata_def_aggregator.judges.weights import WeightsJudge
-from strata_def_contracts import LayerInput, LayerResult
+from strata_def_contracts import Effect, LayerInput, LayerResult, Reason
 from strata_def_core.db import LayerResultRow, Scan, VerdictRow
 from strata_def_core.ids import new_uuid7
+from strata_def_core.layer_runtime import LayerOutcome
 
 pytestmark = pytest.mark.db
 
@@ -529,3 +533,175 @@ def test_server_time_zone_does_not_change_the_answer(fake_layer, make_client, da
 
     assert before.json()["verdict"]["decided_at"].endswith("Z")
     assert after.content == before.content
+
+
+#### Builds a reason of the layer "bad" inside the layer.
+#### Needs fields: text and params of the reason; text is "hit" by default.
+#### Returns the Reason; the contract may refuse the fields with a ValidationError.
+def _bad_reason(**fields: Any) -> Reason:
+    return Reason(**{"code": "bad.hit", "effect": Effect.RAISES, "text": "hit", **fields})
+
+
+#### Builds a valid reason of the layer "bad" and then writes NaN to its params.
+#### Needs nothing.
+#### Returns the changed Reason.
+def _bad_reason_changed_to_nan() -> Reason:
+    ## Valid reason, changed below.
+    reason = _bad_reason()
+    reason.params["x"] = math.nan
+    return reason
+
+
+#### Fails with U+0000 in the message, as a layer that quotes a page could.
+#### Needs nothing.
+#### Raises RuntimeError.
+#### Returns nothing.
+def _raise_nul() -> LayerOutcome:
+    ### Always: simulate a failure inside the layer.
+    raise RuntimeError("bad title: a\x00b")
+
+
+#### Checks that only the layer "bad" of a finished scan failed.
+#### Needs client: test client of an application with the layers "good" (score 80) and "bad";
+#### database: engine of the database.
+#### Runs a scan and checks the answer and the saved results.
+#### Returns the error details of the layer "bad" from the database.
+def _check_only_bad_layer_failed(client: Any, database: Engine) -> str:
+    ## Answer after waiting.
+    body = _wait(client, _start(client)).json()
+
+    assert body["status"] == "final"
+    assert body["verdict"]["risk"] == 80.0
+    assert body["verdict"]["missing_layers"] == ["bad"]
+    ## Saved results by layer id.
+    rows = {row.layer_id: row for row in _rows(database, LayerResultRow)}
+    assert {layer_id: (row.status, row.score) for layer_id, row in rows.items()} == {
+        "good": ("ok", 80.0),
+        "bad": ("error", None),
+    }
+    assert list(rows["bad"].error) == ["message"]
+    return rows["bad"].error["message"]
+
+
+#### Checks that a value the database cannot store costs only the layer that returned it.
+#### Needs make_outcome: function building the outcome of the bad layer; error: start of its
+#### error details (both parametrized); fake_layer and make_client fixtures; database: engine of
+#### the database.
+#### Returns nothing.
+@pytest.mark.parametrize(
+    ("make_outcome", "error"),
+    [
+        pytest.param(
+            lambda: LayerOutcome(10.0, features={"x": math.nan}),
+            "ValidationError: ",
+            id="nan_feature",
+        ),
+        pytest.param(
+            lambda: LayerOutcome(10.0, [_bad_reason(params={"x": math.inf})]),
+            "ValidationError: ",
+            id="inf_param",
+        ),
+        pytest.param(
+            lambda: LayerOutcome(10.0, features={"x": "a\x00"}),
+            "ValidationError: ",
+            id="nul_feature_value",
+        ),
+        pytest.param(
+            lambda: LayerOutcome(10.0, features={"a\x00": 1}),
+            "ValidationError: ",
+            id="nul_feature_key",
+        ),
+        pytest.param(
+            lambda: LayerOutcome(10.0, [_bad_reason(text="a\x00")]),
+            "ValidationError: ",
+            id="nul_reason_text",
+        ),
+        pytest.param(
+            lambda: LayerOutcome(10.0, evidence="a\x00"), "ValidationError: ", id="nul_evidence"
+        ),
+        pytest.param(
+            lambda: LayerOutcome(10.0, [_bad_reason(text="a\ud800")]),
+            "ValidationError: ",
+            id="surrogate_reason_text",
+        ),
+        pytest.param(
+            lambda: LayerOutcome(10.0, features={"x": 10**5000}),
+            "ValidationError: ",
+            id="huge_integer_feature",
+        ),
+        pytest.param(
+            lambda: LayerOutcome(10.0, [_bad_reason_changed_to_nan()]),
+            "ValidationError: ",
+            id="changed_reason",
+        ),
+        pytest.param(_raise_nul, r"RuntimeError: bad title: a\x00b", id="nul_exception"),
+    ],
+)
+def test_unstorable_value_fails_only_its_layer(
+    make_outcome: Callable[[], LayerOutcome],
+    error: str,
+    fake_layer,
+    make_client,
+    database: Engine,
+):
+    ## Client of an application with a good and a bad layer.
+    client = make_client([fake_layer("good", 80.0), fake_layer("bad", make_outcome=make_outcome)])
+
+    assert _check_only_bad_layer_failed(client, database).startswith(error)
+
+
+#### Checks that U+0000 in an exception of the run function itself costs only that layer.
+#### Needs fake_layer and make_client fixtures; database: engine of the database.
+#### Returns nothing.
+def test_nul_in_exception_of_run_fails_only_its_layer(fake_layer, make_client, database: Engine):
+    #### Fails outside run_layer.
+    #### Needs layer_input: input of the scan (unused).
+    #### Raises RuntimeError.
+    #### Returns nothing.
+    async def run(layer_input: LayerInput) -> LayerResult | None:
+        _raise_nul()
+
+    ## Client of an application with a good layer and one whose run function fails.
+    client = make_client([fake_layer("good", 80.0), replace(fake_layer("bad"), run=run)])
+
+    assert _check_only_bad_layer_failed(client, database) == r"RuntimeError: bad title: a\x00b"
+
+
+#### Checks that a malformed request gets 422 that describes the errors without the sent values.
+#### Needs content: body as raw text; loc: place of the error (both parametrized); fake_layer and
+#### make_client fixtures; database: engine of the database.
+#### Returns nothing.
+@pytest.mark.parametrize(
+    ("content", "loc"),
+    [
+        pytest.param(
+            r'{"url": "https://example.com/", "origin": "\ud800"}',
+            ["body", "origin"],
+            id="surrogate_origin",
+        ),
+        pytest.param(
+            '{"url": "https://example.com/", "origin": "sent-value"}',
+            ["body", "origin"],
+            id="unknown_origin",
+        ),
+        pytest.param('{"origin": "api"}', ["body", "url"], id="missing_url"),
+        pytest.param('{"url": 12345}', ["body", "url"], id="url_not_text"),
+        pytest.param('{"url": sent-value}', ["body", 8], id="invalid_json"),
+    ],
+)
+def test_malformed_request_gives_422_without_sent_values(
+    content: str, loc: list[str | int], fake_layer, make_client, database: Engine
+):
+    ## Client of an application with one layer.
+    client = make_client([fake_layer()])
+
+    ## Answer of POST /scan.
+    response = client.post("/scan", content=content, headers={"Content-Type": "application/json"})
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert set(error) == {"type", "loc", "msg"}
+    assert error["loc"] == loc
+    assert "sent-value" not in response.text
+    assert _rows(database, Scan) == []
+    assert len(client.app.state.running_scans) == 0

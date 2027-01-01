@@ -3,7 +3,9 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -32,8 +34,8 @@ logger = logging.getLogger(__name__)
 #### verdict; scan_settings: scan time budget; api_settings: settings of the API; database_url:
 #### address of a database whose tables already exist.
 #### Puts the parts, an empty set of running scans and an empty set of running tasks into
-#### app.state and attaches the endpoints. The database is contacted only when the application
-#### starts.
+#### app.state and attaches the endpoints and the answer for malformed requests. The database is
+#### contacted only when the application starts.
 #### Returns the FastAPI application.
 def create_app(
     layers: list[LayerEntry],
@@ -51,8 +53,20 @@ def create_app(
     app.state.database_url = database_url
     app.state.running_scans = RunningScans()
     app.state.scan_tasks = set()
+    app.add_exception_handler(RequestValidationError, _malformed_request_answer)
     app.include_router(router)
     return app
+
+
+#### Builds the answer for a request that does not match the form an endpoint expects.
+#### Needs request: the HTTP request (unused); exc: the errors found in it.
+#### Keeps only the type, place and message of each error. The sent value is left out: the answer
+#### does not repeat data of the client, and an unpaired surrogate could not be encoded in it.
+#### Returns the answer 422 with the list of errors in "detail".
+async def _malformed_request_answer(request: Request, exc: RequestValidationError) -> JSONResponse:
+    ## Errors without the sent values.
+    errors = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    return JSONResponse({"detail": errors}, status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
 #### Connects the application to the database while it runs and cleans up when it stops.
